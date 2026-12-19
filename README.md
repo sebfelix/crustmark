@@ -23,4 +23,4 @@ let result = detector.detect(&[1, 42, 5, 69, 3, 9, 71]);
 println!("p-value: {}, watermarked: {}", result.p_value, result.is_watermarked);
 ```
 
-Crustmark expects token IDs from the tokenizer used during generation. The key and watermark settings must match. Run the complete example with `cargo run --example basic`.
+Crustmark also accepts text through `detect_text`. Load the tokenizer once from a pinned Hugging Face model repo and commit with `TokenizerSpec::load`; see [the text example](examples/tokenize.rs). The tokenizer, key, and watermark settings must match generation.

@@ -1,3 +1,5 @@
+use tokenizers::Tokenizer;
+
 use crate::{VllmAlgorithm::Gumbel, VllmPrf::Philox};
 
 mod philox;
@@ -7,13 +9,6 @@ pub struct Detection {
     pub score: f64,
     pub p_value: f64,
     pub is_watermarked: bool,
-}
-
-pub struct WatermarkDetector {
-    deduplicate_contexts: bool,
-    threshold: f64,
-    key: u64,
-    context_width: usize,
 }
 
 #[derive(Debug, PartialEq)]
@@ -69,6 +64,13 @@ pub enum Prf {
 pub enum VllmPrf {
     #[strum(serialize = "philox")]
     Philox,
+}
+
+pub struct WatermarkDetector {
+    deduplicate_contexts: bool,
+    threshold: f64,
+    key: u64,
+    context_width: usize,
 }
 
 impl WatermarkDetector {
@@ -174,6 +176,12 @@ impl WatermarkDetector {
             is_watermarked: p_value <= self.threshold,
         }
     }
+
+    pub fn detect_text(&self, text: &str, tokenizer: &Tokenizer) -> tokenizers::Result<Detection> {
+        let options = tokenizers::EncodeOptions::default().with_add_special_tokens(false);
+        let encodings = tokenizer.encode(text, &options).wait()?;
+        Ok(self.detect(encodings[0].ids()))
+    }
 }
 
 // captures the watermarking scheme (by semantics, not by vLLM version)
@@ -211,6 +219,19 @@ pub fn resolve(profile: &Profile) -> Result<SchemeId, ResolveError> {
                 Ok(SchemeId::VllmGumbelPhiloxV1)
             }
         },
+    }
+}
+
+pub struct TokenizerSpec {
+    pub repo_id: String,
+    pub commit: String,
+}
+
+impl TokenizerSpec {
+    pub fn load(&self) -> tokenizers::Result<Tokenizer> {
+        let params =
+            tokenizers::FromPretrainedParameters::default().with_revision(self.commit.as_str());
+        tokenizers::from_pretrained(&self.repo_id, Some(params))
     }
 }
 

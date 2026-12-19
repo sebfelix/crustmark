@@ -1,0 +1,48 @@
+{
+  "engine": "vllm",
+  "version": "0.35.0",
+  "commit": "4cc0dd4cb95e7cbe783e2532778520cfda95b914",
+  "algorithm": "gumbel",
+  "tokenizer": {
+    "repo_id": "Qwen/Qwen3-0.6B",
+    "commit": "c1899de289a04d12100db370d81485cdf75e47ca"
+  },
+  "references": [
+    {
+      "name": "first_text",
+      "in": {
+        "text": "This is an example text we want to tokenize!",
+        "token_ids": [1986, 374, 458, 3110, 1467, 582, 1366, 311, 77651, 0],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 10,
+        "score": 11.19602732242762,
+        "p_value": 0.3196211055734649,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "second_text",
+      "in": {
+        "text": "And here is another example text!",
+        "token_ids": [3036, 1588, 374, 2441, 3110, 1467, 0],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 7,
+        "score": 7.81863802266826,
+        "p_value": 0.3360234473340926,
+        "is_watermarked": false
+      }
+    }
+  ]
+}
