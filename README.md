@@ -23,4 +23,4 @@ let result = detector.detect(&[1, 42, 5, 69, 3, 9, 71]);
 println!("p-value: {}, watermarked: {}", result.p_value, result.is_watermarked);
 ```
 
-Crustmark also accepts text through `detect_text`. Load the tokenizer once from a pinned Hugging Face model repo and commit with `TokenizerSpec::load`; see [the text example](examples/tokenize.rs). The tokenizer, key, and watermark settings must match generation.
+Crustmark also accepts text through `TextDetector::detect_text`. Create a `TextDetector` with `TextDetector::from_spec` to load a tokenizer from a pinned Hugging Face model repo and commit; see [the text example](examples/tokenize.rs). The tokenizer, key, and watermark settings must match generation.

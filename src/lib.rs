@@ -11,16 +11,20 @@ pub struct Detection {
     pub is_watermarked: bool,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, thiserror::Error)]
 pub enum ConfigError {
+    #[error("Context width must not be 0.")]
     InvalidContextWidth,
+    #[error("Threshold must be strictly in (0,1).")]
     InvalidThreshold,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, thiserror::Error)]
 pub enum BuildError {
-    Resolve(ResolveError),
-    Config(ConfigError),
+    #[error(transparent)]
+    Resolve(#[from] ResolveError),
+    #[error(transparent)]
+    Config(#[from] ConfigError),
 }
 
 pub enum ProviderRelease {
@@ -190,8 +194,9 @@ pub enum SchemeId {
     VllmGumbelPhiloxV1,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
+    #[error("Could not resolve a valid profile.")]
     UnsupportedProfile,
 }
 
@@ -235,10 +240,12 @@ impl TokenizerSpec {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum TextBuildError {
-    Detector(BuildError),
-    Tokenizer(tokenizers::Error),
+    #[error(transparent)]
+    Detector(#[from] BuildError),
+    #[error(transparent)]
+    Tokenizer(#[from] tokenizers::Error),
 }
 
 pub struct TextDetector {
@@ -265,9 +272,8 @@ impl TextDetector {
         profile: &Profile,
         tokenizer_spec: &TokenizerSpec,
     ) -> Result<Self, TextBuildError> {
-        let wm_detector =
-            WatermarkDetector::from_profile(profile).map_err(TextBuildError::Detector)?;
-        let tokenizer = tokenizer_spec.load().map_err(TextBuildError::Tokenizer)?;
+        let wm_detector = WatermarkDetector::from_profile(profile)?;
+        let tokenizer = tokenizer_spec.load()?;
         Ok(Self::new(wm_detector, tokenizer))
     }
 

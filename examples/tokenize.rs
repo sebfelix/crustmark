@@ -5,12 +5,12 @@ use crustmark::{
 
 fn print_detection(res: &Detection, thresh: f64) {
     println!(
-        "Detection returned {} (p={}, threshold={})",
+        "Detection returned '{}' (p={}, threshold={})",
         res.is_watermarked, res.p_value, thresh
     );
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let repo_id = "Qwen/Qwen3-0.6B";
     let commit = "c1899de289a04d12100db370d81485cdf75e47ca";
 
@@ -33,10 +33,11 @@ fn main() {
     let text = "This is an example text we want to tokenize!";
     let another_text = "And here is another example text!";
 
-    let gumbel_detector = TextDetector::from_spec(&profile, &spec).unwrap();
+    let gumbel_detector = TextDetector::from_spec(&profile, &spec)?;
 
-    let result = gumbel_detector.detect_text(text).unwrap();
+    let result = gumbel_detector.detect_text(text)?;
     print_detection(&result, threshold);
-    let another_result = gumbel_detector.detect_text(another_text).unwrap();
+    let another_result = gumbel_detector.detect_text(another_text)?;
     print_detection(&another_result, threshold);
+    Ok(())
 }
