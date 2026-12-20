@@ -235,6 +235,31 @@ impl TokenizerSpec {
     }
 }
 
+pub struct TextDetector {
+    wm_detector: WatermarkDetector,
+    tokenizer: Tokenizer,
+}
+
+impl TextDetector {
+    pub fn new(wm_detector: WatermarkDetector, tokenizer: Tokenizer) -> Self {
+        Self {
+            wm_detector,
+            tokenizer,
+        }
+    }
+
+    pub fn from_profile(profile: &Profile, tokenizer: Tokenizer) -> Result<Self, BuildError> {
+        Ok(Self {
+            wm_detector: WatermarkDetector::from_profile(profile)?,
+            tokenizer,
+        })
+    }
+
+    pub fn detect_text(&self, text: &str) -> tokenizers::Result<Detection> {
+        self.wm_detector.detect_text(text, &self.tokenizer)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

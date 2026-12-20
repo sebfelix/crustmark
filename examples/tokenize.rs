@@ -1,7 +1,14 @@
 use crustmark::{
-    Prf, Profile, ProviderRelease, TokenizerSpec, VllmAlgorithm::Gumbel, VllmPrf::Philox,
-    VllmRelease, WatermarkDetector, WatermarkingAlgorithm,
+    Detection, Prf, Profile, ProviderRelease, TextDetector, TokenizerSpec, VllmAlgorithm::Gumbel,
+    VllmPrf::Philox, VllmRelease, WatermarkingAlgorithm,
 };
+
+fn print_detection(res: &Detection, thresh: f64) {
+    println!(
+        "Detection returned {} (p={}, threshold={})",
+        res.is_watermarked, res.p_value, thresh
+    );
+}
 
 fn main() {
     let repo_id = "Qwen/Qwen3-0.6B";
@@ -27,17 +34,10 @@ fn main() {
     let text = "This is an example text we want to tokenize!";
     let another_text = "And here is another example text!";
 
-    let gumbel_detector = WatermarkDetector::from_profile(&profile).unwrap();
-    let result = gumbel_detector.detect_text(text, &tokenizer).unwrap();
-    println!(
-        "Detection returned {} (p={}, threshold={})",
-        result.is_watermarked, result.p_value, threshold
-    );
-    let result = gumbel_detector
-        .detect_text(another_text, &tokenizer)
-        .unwrap();
-    println!(
-        "Detection returned {} (p={}, threshold={})",
-        result.is_watermarked, result.p_value, threshold
-    );
+    let gumbel_detector = TextDetector::from_profile(&profile, tokenizer).unwrap();
+
+    let result = gumbel_detector.detect_text(text).unwrap();
+    print_detection(&result, threshold);
+    let another_result = gumbel_detector.detect_text(another_text).unwrap();
+    print_detection(&another_result, threshold);
 }

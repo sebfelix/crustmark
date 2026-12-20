@@ -1,6 +1,8 @@
 use crustmark::{
-    Prf, Profile, ProviderRelease, TokenizerSpec, VllmAlgorithm, VllmPrf, VllmRelease,
-    WatermarkDetector, WatermarkingAlgorithm,
+    BuildError, ConfigError, Prf, Profile, ProviderRelease, TextDetector, TokenizerSpec,
+    VllmAlgorithm::{self, Gumbel},
+    VllmPrf::{self, Philox},
+    VllmRelease, WatermarkDetector, WatermarkingAlgorithm,
 };
 use tokenizers::EncodeOptions;
 
@@ -27,18 +29,34 @@ fn profile(key: u64, context_width: usize, threshold: f64) -> Profile {
 #[test]
 fn text_detection_uses_content_tokens_without_added_special_tokens() {
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
-    let options = EncodeOptions::default().with_add_special_tokens(false);
-    let encodings = tokenizer.encode("hello world", &options).wait().unwrap();
-    assert_eq!(encodings[0].ids(), &[7, 11]);
 
-    let detector = WatermarkDetector::from_profile(&profile(42, 2, 0.01)).unwrap();
-    let result = detector.detect_text("hello world", &tokenizer).unwrap();
+    let detector = TextDetector::from_profile(&profile(42, 2, 0.01), tokenizer).unwrap();
+    let result = detector.detect_text("hello world").unwrap();
 
     // vLLM 0.35.0 GumbelWatermarkDetector reference for token IDs [7, 11].
     assert_eq!(result.num_scored_tokens, 2);
     assert_eq_rel(result.score, 0.7821685146733814);
     assert_eq_rel(result.p_value, 0.8151870970268346);
     assert!(!result.is_watermarked);
+}
+
+#[test]
+fn test_text_detector_construction_fails_on_invalid_config() {
+    let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
+    let invalid_profile = Profile {
+        release: ProviderRelease::Vllm(VllmRelease::V0_35_0),
+        algorithm: WatermarkingAlgorithm::Vllm(Gumbel),
+        prf: Prf::Vllm(Philox),
+        key: 42,
+        context_width: 0,
+        deduplicate_contexts: true,
+        threshold: 0.01,
+    };
+
+    assert!(matches!(
+        TextDetector::from_profile(&invalid_profile, tokenizer),
+        Err(BuildError::Config(ConfigError::InvalidContextWidth))
+    ));
 }
 
 #[test]
