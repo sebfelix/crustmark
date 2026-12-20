@@ -9,6 +9,10 @@ Crustmark detects watermarks in token IDs or text from three inference engines.
 | SGLang | 1.0.1 | SynthID (`synthid`) | SynthID 64-bit hash |
 | TensorRT-LLM | 1.4.0rc7 (release candidate) | Gumbel and dual-key Gumbel | Philox |
 
+Experimental [SynthID-Text support](#experimental-synthid-text-support) targets
+a pinned snapshot of [vLLM PR #70164](https://github.com/vllm-project/vllm/pull/70164)
+at commit `b5e5b3b`.
+
 See the [compatibility matrix](docs/compatibility.md) for verified releases and numerical tolerances.
 
 ## Cargo features
@@ -64,13 +68,41 @@ For vLLM dual-key Gumbel-max, pass the **master key** as `key`. Crustmark derive
 For single-key Gumbel-max, use `VllmAlgorithm::Gumbel`.
 Run `cargo run --example basic` for a [single-key example](examples/basic.rs).
 
+### Experimental SynthID-Text support
+
+For the [pinned vLLM reference](tests/synthid_reference.rs), use the following
+profile. Match the tournament depth to the server configuration. The snapshot
+accepts depths from 1 through 32 and defaults to 30.
+
+```rust
+use crustmark::{Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector};
+
+let profile = Profile::Vllm(VllmProfile {
+    release: VllmRelease::Pr70164B5e5b3b,
+    algorithm: VllmAlgorithm::SynthIdText {
+        prf: VllmPrf::Philox,
+        key: 42,
+        depth: 30,
+        context_width: 4,
+        deduplicate_contexts: true,
+    },
+    threshold: 0.01,
+});
+
+let detector = WatermarkDetector::from_profile(&profile).unwrap();
+```
+
+Crustmark derives the SynthID-Text key from the configured key and uses
+Philox and a binomial test. This profile is incompatible with the hash-based
+SynthID variants in SGLang, Hugging Face and Google implementations.
+
 ## Detect a watermark in SGLang token IDs
 
 ### SGLang single-key Aaronson-Gumbel
 
 Pass the completion first and the original prompt separately. Even a short prompt lets
 SGLang score the first completion token. Without a prompt, the first `context_window`
-tokens provide context only. Both vLLM algorithms ignore prompt IDs.
+tokens provide context only. All vLLM algorithms ignore prompt IDs.
 
 This example reproduces the [SGLang 1.0.1 reference](tests/fixtures/tokens/sglang/1.0.1/gumbel.json)
 for `short_prompt` and compares it with the same completion without a prompt.
@@ -221,7 +253,7 @@ The suite uses stored token IDs and requires no tokenizer or model download.
 cargo bench --locked --no-default-features --bench detection
 ```
 
-To run only the five Qwen cases, append `-- qwen` to the command.
+To run only the Qwen cases, append `-- qwen` to the command.
 Open `target/criterion/report/index.html` to explore the results.
 
 | Scenario | Input tokens | Input sequence |
@@ -239,7 +271,7 @@ Throughput counts all input tokens, including those skipped during scoring.
 All profiles use four-token contexts. Gumbel scores each distinct context once.
 For `repeated`, vLLM scores 20 positions including four with padding.
 SGLang Gumbel and TensorRT-LLM use the first four tokens as context only and score 16 positions.
-SynthID starts with four zeros and retains 1,024 context hashes. The first
+SGLang SynthID starts with four zeros and retains 1,024 context hashes. The first
 input token is zero, so the first two positions share the same context.
 
 CI compiles the benchmarks without running them. For performance comparisons,
