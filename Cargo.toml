@@ -2,6 +2,10 @@
 name = "crustmark"
 version = "0.1.0"
 edition = "2024"
+description = "A Rust library for detecting text watermarks, starting with vLLM's Gumbel-max."
+repository = "https://github.com/sebfelix/crustmark"
+readme = "README.md"
+license = "MPL-2.0"
 
 [dependencies]
 strum = { version = "0.28", features = ["derive"] }
