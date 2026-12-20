@@ -6,6 +6,9 @@ use super::ResolveError;
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 pub enum VllmRelease {
+    #[strum(serialize = "pr-70164-b5e5b3b")]
+    /// Unreleased SynthID-Text snapshot from vLLM PR #70164.
+    Pr70164B5e5b3b,
     #[strum(serialize = "0.30.0")]
     /// vLLM 0.30.0.
     V0_30_0,
@@ -36,6 +39,7 @@ impl VllmRelease {
             Self::V0_33_0 => "4ba787ec9959e566d3b587a796dff07673324da5",
             Self::V0_34_0 => "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca",
             Self::V0_35_0 => "4cc0dd4cb95e7cbe783e2532778520cfda95b914",
+            Self::Pr70164B5e5b3b => "b5e5b3bde122d857a444c9841206c96e9bbc8a51",
         }
     }
 }
@@ -67,6 +71,13 @@ pub enum VllmAlgorithm {
         /// The vLLM detector defaults to 0.2 in 0.30.0–0.31.0 and 0.1 in
         /// 0.32.0–0.35.0. Crustmark requires an explicit value.
         alpha: f64,
+    },
+
+    #[strum(serialize = "synthid_text")]
+    /// SynthID-Text tournament watermarking.
+    SynthidText {
+        /// Tournament depth (1–32). vLLM defaults to 30.
+        depth: u8,
     },
 }
 
@@ -106,6 +117,8 @@ pub enum VllmSchemeId {
     GumbelPhiloxV1,
     /// Dual-key Gumbel-max with the Philox PRF.
     DualKeyGumbelPhiloxV1,
+    /// SynthID-Text with domain-separated Philox g-bits.
+    SynthidTextPhiloxV1,
 }
 
 /// Settings needed to match a vLLM watermarking deployment.
@@ -144,6 +157,13 @@ impl VllmProfile {
                 (VllmAlgorithm::DualKeyGumbel { .. }, VllmPrf::Philox) => {
                     Ok(VllmSchemeId::DualKeyGumbelPhiloxV1)
                 }
+                _ => Err(ResolveError::UnsupportedProfile),
+            },
+            VllmRelease::Pr70164B5e5b3b => match (self.algorithm, self.prf) {
+                (VllmAlgorithm::SynthidText { .. }, VllmPrf::Philox) => {
+                    Ok(VllmSchemeId::SynthidTextPhiloxV1)
+                }
+                _ => Err(ResolveError::UnsupportedProfile),
             },
         }
     }
