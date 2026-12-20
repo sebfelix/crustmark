@@ -43,6 +43,60 @@
         "p_value": 0.3360234473340926,
         "is_watermarked": false
       }
+    },
+    {
+      "name": "leading_whitespace_and_newlines",
+      "in": {
+        "text": "  First line.\n\tSecond line with  two spaces.",
+        "token_ids": [220, 5512, 1555, 624, 197, 15666, 1555, 448, 220, 1378, 12621, 13],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 12,
+        "score": 10.489228438082627,
+        "p_value": 0.639995801306155,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "unicode_and_emoji",
+      "in": {
+        "text": "Grüße aus München — café, naïve, 東京, 😊!",
+        "token_ids": [6464, 2391, 23455, 9421, 89266, 1959, 51950, 11, 94880, 586, 11, 60596, 109, 46553, 11, 26525, 232, 0],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 18,
+        "score": 11.540280446462436,
+        "p_value": 0.9530031805596316,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "longer_mixed_text",
+      "in": {
+        "text": "The report covers three releases, 0.33.0 through 0.35.0. Each release uses the same Philox key, but the tokenizer still determines which token IDs the detector receives.\nCheck punctuation: commas, semicolons; parentheses (like these), and a final question?",
+        "token_ids": [785, 1895, 14521, 2326, 19232, 11, 220, 15, 13, 18, 18, 13, 15, 1526, 220, 15, 13, 18, 20, 13, 15, 13, 8886, 4879, 5711, 279, 1852, 7155, 5131, 1376, 11, 714, 279, 45958, 2058, 26569, 892, 3950, 28360, 279, 31214, 21189, 624, 3973, 61503, 25, 76602, 11, 5234, 26463, 2382, 26, 73975, 320, 4803, 1493, 701, 323, 264, 1590, 3405, 30],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 61,
+        "score": 52.53127138041225,
+        "p_value": 0.8634124152706504,
+        "is_watermarked": false
+      }
     }
   ]
 }
