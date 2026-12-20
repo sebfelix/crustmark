@@ -1,10 +1,10 @@
 mod tensorrt_llm;
 
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
-use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
+use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1, SynthIdTextPhiloxV1};
 use crate::context::{SglangGumbelContextPolicy, VllmContextPolicy};
 use crate::key_derivation::{
-    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
+    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, SYNTHID_TEXT_DOMAIN, derive_domain_key,
 };
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
@@ -67,6 +67,11 @@ enum VllmDetectorKind {
         alpha: f64,
         context: VllmContextPolicy,
     },
+    SynthIdText {
+        key: u64,
+        depth: u8,
+        context: VllmContextPolicy,
+    },
 }
 
 enum SglangDetectorKind {
@@ -101,6 +106,11 @@ impl DetectorKind {
                 context.validate()?;
                 ConfigParameter::Alpha.validate_probability(*alpha)?;
             }
+            Self::Vllm(VllmDetectorKind::SynthIdText { depth, context, .. }) => {
+                context.validate()?;
+                ConfigParameter::Depth.validate_range(usize::from(*depth), 1, 32)?;
+            }
+
             // SGLang algorithms
             Self::Sglang(SglangDetectorKind::Gumbel { context, .. }) => {
                 context.validate()?;
@@ -125,6 +135,12 @@ impl DetectorKind {
         // 2^24 + 1 = 16_777_217
         let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
         -f64::from(-philox_uniform).ln_1p()
+    }
+
+    fn vllm_synthid_score(key: u64, depth: u8, context: &[i64], token_id: u32) -> f64 {
+        let word = philox_word(key, context, token_id);
+        let layer_bits = word & (u32::MAX >> (32 - depth));
+        f64::from(layer_bits.count_ones())
     }
 
     fn sglang_gumbel_score(key: u64, context_hash: u32, token_id: u32) -> f64 {
@@ -237,6 +253,23 @@ impl WatermarkDetector {
                     deduplicate_contexts: *deduplicate_contexts,
                 },
             },
+            (
+                SynthIdTextPhiloxV1,
+                VllmAlgorithm::SynthIdText {
+                    key,
+                    depth,
+                    context_width,
+                    deduplicate_contexts,
+                    ..
+                },
+            ) => VllmDetectorKind::SynthIdText {
+                key: derive_domain_key(SYNTHID_TEXT_DOMAIN, *key),
+                depth: *depth,
+                context: VllmContextPolicy {
+                    context_width: *context_width,
+                    deduplicate_contexts: *deduplicate_contexts,
+                },
+            },
             _ => return Err(ResolveError::UnsupportedProfile.into()),
         };
 
@@ -334,6 +367,23 @@ impl WatermarkDetector {
                     (1.0 - alpha) * s_a + alpha * s_b
                 });
                 (count, score, vllm_dual_key_p_value(*alpha, score, count))
+            }
+            DetectorKind::Vllm(VllmDetectorKind::SynthIdText {
+                key,
+                depth,
+                context,
+            }) => {
+                let tokens = context.prepare_inputs(token_ids);
+                let windows = context.windows(&tokens);
+
+                let (count, score) = accumulate_scores(windows, |context, token| {
+                    DetectorKind::vllm_synthid_score(*key, *depth, context, token as u32)
+                });
+                (
+                    count,
+                    score,
+                    binomial_survival(score as usize, count * usize::from(*depth)),
+                )
             }
 
             // SGLang

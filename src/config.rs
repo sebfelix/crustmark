@@ -26,6 +26,8 @@ pub enum ConfigParameter {
     ContextHistorySize,
     /// Number of preceding positions searched for duplicate contexts.
     DeduplicateContextsMaxHistory,
+    /// Tournament depth of vLLM SynthID-Text.
+    Depth,
 }
 
 /// Invalid detector settings.
