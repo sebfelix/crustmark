@@ -1,68 +1,99 @@
+/// Inference engine and release that produced the text.
 pub enum ProviderRelease {
+    /// A vLLM release.
     Vllm(VllmRelease),
 }
 
-// all currently supported vLLM releases
+/// vLLM releases supported by the profile registry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 pub enum VllmRelease {
     #[strum(serialize = "0.30.0")]
+    /// vLLM 0.30.0.
     V0_30_0,
     #[strum(serialize = "0.31.0")]
+    /// vLLM 0.31.0.
     V0_31_0,
     #[strum(serialize = "0.32.0")]
+    /// vLLM 0.32.0.
     V0_32_0,
     #[strum(serialize = "0.33.0")]
+    /// vLLM 0.33.0.
     V0_33_0,
     #[strum(serialize = "0.34.0")]
+    /// vLLM 0.34.0.
     V0_34_0,
     #[strum(serialize = "0.35.0")]
+    /// vLLM 0.35.0.
     V0_35_0,
 }
 
+/// Provider-specific watermarking algorithm.
 pub enum WatermarkingAlgorithm {
+    /// A vLLM watermarking algorithm.
     Vllm(VllmAlgorithm),
 }
 
-// all algorithms supported in any vLLM release
+/// vLLM watermarking algorithms supported by the registry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 pub enum VllmAlgorithm {
     #[strum(serialize = "gumbel")]
+    /// Gumbel-max watermarking.
     Gumbel,
 }
 
+/// Provider-specific pseudorandom function (PRF).
 pub enum Prf {
+    /// A vLLM PRF.
     Vllm(VllmPrf),
 }
 
-// all PRF's implemented in any vLLM release
+/// vLLM PRFs supported by the registry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 pub enum VllmPrf {
     #[strum(serialize = "philox")]
+    /// Philox PRF.
     Philox,
 }
 
-// captures the watermarking scheme (by semantics, not by vLLM version)
+/// Algorithm semantics shared by compatible provider releases.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SchemeId {
+    /// vLLM Gumbel-max with the Philox PRF, as verified for supported releases.
     VllmGumbelPhiloxV1,
 }
 
+/// Settings needed to match a watermarking deployment.
+///
+/// The release, algorithm, PRF, key, and context settings must match generation.
 pub struct Profile {
+    /// Inference engine and release.
     pub release: ProviderRelease,
+    /// Watermarking algorithm used during generation.
     pub algorithm: WatermarkingAlgorithm,
+    /// Pseudorandom function used by the algorithm.
     pub prf: Prf,
+    /// Secret or configured watermark key.
     pub key: u64,
+    /// Number of preceding token IDs used as context; must be positive.
     pub context_width: usize,
+    /// Whether repeated contexts are scored only once.
     pub deduplicate_contexts: bool,
+    /// Maximum p-value classified as watermarked; must be strictly between 0 and 1.
     pub threshold: f64,
 }
 
+/// Error when a profile has no supported algorithm mapping.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
+    /// The provider, release, algorithm, and PRF combination is unsupported.
     #[error("Could not resolve a valid profile.")]
     UnsupportedProfile,
 }
 
+/// Map a deployment profile to the detector semantics implemented by Crustmark.
+///
+/// This checks the provider, release, algorithm, and PRF. Configuration values
+/// such as the threshold are validated when building a detector.
 pub fn resolve(profile: &Profile) -> Result<SchemeId, ResolveError> {
     match profile.release {
         ProviderRelease::Vllm(

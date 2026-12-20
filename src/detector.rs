@@ -1,28 +1,40 @@
 use crate::{Profile, ResolveError, SchemeId, philox::philox_word, resolve};
 
+/// Statistics and decision returned by a watermark detector.
 pub struct Detection {
+    /// Number of tokens included in the score after context deduplication.
     pub num_scored_tokens: usize,
+    /// Sum of the per-token Gumbel scores.
     pub score: f64,
+    /// Upper-tail probability of this score under the unwatermarked model.
     pub p_value: f64,
+    /// Whether `p_value` is at or below the configured threshold.
     pub is_watermarked: bool,
 }
 
+/// Invalid detector settings.
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum ConfigError {
+    /// Context width was zero.
     #[error("Context width must not be 0.")]
     InvalidContextWidth,
+    /// Threshold was outside the open interval (0, 1).
     #[error("Threshold must be strictly in (0,1).")]
     InvalidThreshold,
 }
 
+/// Failure to resolve or validate a detector profile.
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum BuildError {
+    /// The profile has no supported scheme.
     #[error(transparent)]
     Resolve(#[from] ResolveError),
+    /// The profile contains invalid detector settings.
     #[error(transparent)]
     Config(#[from] ConfigError),
 }
 
+/// A detector for token IDs using the scheme selected by a [`Profile`].
 pub struct WatermarkDetector {
     deduplicate_contexts: bool,
     threshold: f64,
@@ -51,6 +63,10 @@ impl WatermarkDetector {
         })
     }
 
+    /// Build a detector from a supported profile with valid settings.
+    ///
+    /// Returns an error if the scheme is unsupported, the context width is zero,
+    /// or the threshold is not strictly between zero and one.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match resolve(profile).map_err(BuildError::Resolve)? {
             SchemeId::VllmGumbelPhiloxV1 => Self::new(
@@ -123,6 +139,9 @@ impl WatermarkDetector {
         1_f64.min((0_f64.min(-score + log_sum)).exp())
     }
 
+    /// Score token IDs and compare their p-value with the profile threshold.
+    ///
+    /// An empty input has a p-value of 1 and is not watermarked.
     pub fn detect(&self, token_ids: &[u32]) -> Detection {
         let (num_scored_tokens, score) = self.collect_scores(token_ids);
         let p_value = Self::gamma_survival_integer_shape(score, num_scored_tokens);

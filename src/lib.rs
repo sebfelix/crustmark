@@ -1,3 +1,10 @@
+//! Detect text watermarks from token IDs or text.
+//!
+//! Use [`WatermarkDetector`] when you already have token IDs. Use
+//! [`TextDetector`] with a matching tokenizer when you have text.
+
+#![warn(missing_docs)]
+
 mod detector;
 mod philox;
 mod profiles;
