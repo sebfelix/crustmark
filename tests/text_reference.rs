@@ -148,6 +148,52 @@ fn generated_qwen_output_has_a_long_positive_reference() {
 }
 
 #[test]
+fn generated_qwen_output_has_a_long_negative_reference() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json"
+    ))
+    .unwrap();
+    let reference = fixture["references"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|reference| reference["name"] == "generated_unmarked_essay")
+        .unwrap();
+    let generation = &reference["generation"];
+    let input = &reference["in"];
+    let token_ids: Vec<u32> = input["token_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| u32::try_from(id.as_u64().unwrap()).unwrap())
+        .collect();
+
+    assert!(token_ids.len() >= 200);
+    assert_eq!(generation["watermarking"], false);
+    assert_eq!(generation["finish_reason"], "length");
+    assert_eq!(generation["model_commit"], fixture["tokenizer"]["commit"]);
+    assert_eq!(generation["output_token_count"], token_ids.len());
+    assert_eq!(generation["terminal_token_ids"], serde_json::json!([]));
+
+    let result = WatermarkDetector::from_profile(&profile(42, 4, 0.01))
+        .unwrap()
+        .detect(&token_ids);
+    let expected = &reference["out"];
+    assert_eq!(
+        result.num_scored_tokens,
+        expected["num_scored_tokens"].as_u64().unwrap() as usize
+    );
+    assert_eq_rel(result.score, expected["score"].as_f64().unwrap());
+    assert_eq_rel(result.p_value, expected["p_value"].as_f64().unwrap());
+    assert_eq!(
+        result.is_watermarked,
+        expected["is_watermarked"].as_bool().unwrap()
+    );
+    assert!(!result.is_watermarked);
+    assert_eq!(generation["full_output_detection"], *expected);
+}
+
+#[test]
 fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
     let invalid_profile = Profile {
