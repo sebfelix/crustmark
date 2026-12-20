@@ -18,7 +18,6 @@ fn main() {
         repo_id: repo_id.to_string(),
         commit: commit.to_string(),
     };
-    let tokenizer = spec.load().unwrap();
 
     let threshold = 0.01;
     let profile = Profile {
@@ -34,7 +33,7 @@ fn main() {
     let text = "This is an example text we want to tokenize!";
     let another_text = "And here is another example text!";
 
-    let gumbel_detector = TextDetector::from_profile(&profile, tokenizer).unwrap();
+    let gumbel_detector = TextDetector::from_spec(&profile, &spec).unwrap();
 
     let result = gumbel_detector.detect_text(text).unwrap();
     print_detection(&result, threshold);

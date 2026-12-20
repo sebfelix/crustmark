@@ -1,5 +1,6 @@
 use crustmark::{
-    BuildError, ConfigError, Prf, Profile, ProviderRelease, TextDetector, TokenizerSpec,
+    BuildError, ConfigError, Prf, Profile, ProviderRelease, TextBuildError, TextDetector,
+    TokenizerSpec,
     VllmAlgorithm::{self, Gumbel},
     VllmPrf::{self, Philox},
     VllmRelease, WatermarkDetector, WatermarkingAlgorithm,
@@ -41,7 +42,7 @@ fn text_detection_uses_content_tokens_without_added_special_tokens() {
 }
 
 #[test]
-fn test_text_detector_construction_fails_on_invalid_config() {
+fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
     let invalid_profile = Profile {
         release: ProviderRelease::Vllm(VllmRelease::V0_35_0),
@@ -56,6 +57,20 @@ fn test_text_detector_construction_fails_on_invalid_config() {
     assert!(matches!(
         TextDetector::from_profile(&invalid_profile, tokenizer),
         Err(BuildError::Config(ConfigError::InvalidContextWidth))
+    ));
+}
+
+#[test]
+fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
+    let spec = TokenizerSpec {
+        repo_id: "any_repo".to_string(),
+        commit: "any_commit".to_string(),
+    };
+    assert!(matches!(
+        TextDetector::from_spec(&profile(42, 0, 0.01), &spec),
+        Err(TextBuildError::Detector(BuildError::Config(
+            ConfigError::InvalidContextWidth
+        )))
     ));
 }
 

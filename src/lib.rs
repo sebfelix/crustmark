@@ -235,6 +235,12 @@ impl TokenizerSpec {
     }
 }
 
+#[derive(Debug)]
+pub enum TextBuildError {
+    Detector(BuildError),
+    Tokenizer(tokenizers::Error),
+}
+
 pub struct TextDetector {
     wm_detector: WatermarkDetector,
     tokenizer: Tokenizer,
@@ -253,6 +259,16 @@ impl TextDetector {
             wm_detector: WatermarkDetector::from_profile(profile)?,
             tokenizer,
         })
+    }
+
+    pub fn from_spec(
+        profile: &Profile,
+        tokenizer_spec: &TokenizerSpec,
+    ) -> Result<Self, TextBuildError> {
+        let wm_detector =
+            WatermarkDetector::from_profile(profile).map_err(TextBuildError::Detector)?;
+        let tokenizer = tokenizer_spec.load().map_err(TextBuildError::Tokenizer)?;
+        Ok(Self::new(wm_detector, tokenizer))
     }
 
     pub fn detect_text(&self, text: &str) -> tokenizers::Result<Detection> {
