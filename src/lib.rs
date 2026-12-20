@@ -180,12 +180,6 @@ impl WatermarkDetector {
             is_watermarked: p_value <= self.threshold,
         }
     }
-
-    pub fn detect_text(&self, text: &str, tokenizer: &Tokenizer) -> tokenizers::Result<Detection> {
-        let options = tokenizers::EncodeOptions::default().with_add_special_tokens(false);
-        let encodings = tokenizer.encode(text, &options).wait()?;
-        Ok(self.detect(encodings[0].ids()))
-    }
 }
 
 // captures the watermarking scheme (by semantics, not by vLLM version)
@@ -278,7 +272,14 @@ impl TextDetector {
     }
 
     pub fn detect_text(&self, text: &str) -> tokenizers::Result<Detection> {
-        self.wm_detector.detect_text(text, &self.tokenizer)
+        let token_ids = self.token_ids(text)?;
+        Ok(self.wm_detector.detect(&token_ids))
+    }
+
+    pub fn token_ids(&self, text: &str) -> tokenizers::Result<Vec<u32>> {
+        let options = tokenizers::EncodeOptions::default().with_add_special_tokens(false);
+        let encodings = self.tokenizer.encode(text, &options).wait()?;
+        Ok(encodings[0].ids().to_vec())
     }
 }
 

@@ -3,9 +3,8 @@ use crustmark::{
     TokenizerSpec,
     VllmAlgorithm::{self, Gumbel},
     VllmPrf::{self, Philox},
-    VllmRelease, WatermarkDetector, WatermarkingAlgorithm,
+    VllmRelease, WatermarkingAlgorithm,
 };
-use tokenizers::EncodeOptions;
 
 fn assert_eq_rel(actual: f64, expected: f64) {
     let tolerance = 1e-12 * actual.abs().max(expected.abs());
@@ -39,6 +38,8 @@ fn text_detection_uses_content_tokens_without_added_special_tokens() {
     assert_eq_rel(result.score, 0.7821685146733814);
     assert_eq_rel(result.p_value, 0.8151870970268346);
     assert!(!result.is_watermarked);
+
+    assert_eq!(detector.token_ids("hello world").unwrap(), [7, 11]);
 }
 
 #[test]
@@ -94,10 +95,19 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
         commit: fixture["tokenizer"]["commit"].as_str().unwrap().into(),
     };
     let tokenizer = spec.load().unwrap();
-    let options = EncodeOptions::default().with_add_special_tokens(false);
 
     for reference in fixture["references"].as_array().unwrap() {
         let input = &reference["in"];
+        let detector = TextDetector::from_profile(
+            &profile(
+                input["key"].as_u64().unwrap(),
+                usize::try_from(input["context_width"].as_u64().unwrap()).unwrap(),
+                input["p_value_threshold"].as_f64().unwrap(),
+            ),
+            tokenizer.clone(),
+        )
+        .unwrap();
+
         let text = input["text"].as_str().unwrap();
         let expected_ids: Vec<u32> = input["token_ids"]
             .as_array()
@@ -105,18 +115,13 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
             .iter()
             .map(|id| u32::try_from(id.as_u64().unwrap()).unwrap())
             .collect();
-        let encodings = tokenizer.encode(text, &options).wait().unwrap();
-        assert_eq!(encodings[0].ids(), expected_ids, "{}", reference["name"]);
+        let token_ids = detector.token_ids(text).unwrap();
+        assert_eq!(token_ids, expected_ids, "{}", reference["name"]);
 
         assert_eq!(input["prf"], "philox");
         assert!(input["deduplicate_contexts"].as_bool().unwrap());
-        let detector = WatermarkDetector::from_profile(&profile(
-            input["key"].as_u64().unwrap(),
-            usize::try_from(input["context_width"].as_u64().unwrap()).unwrap(),
-            input["p_value_threshold"].as_f64().unwrap(),
-        ))
-        .unwrap();
-        let result = detector.detect_text(text, &tokenizer).unwrap();
+
+        let result = detector.detect_text(text).unwrap();
         let output = &reference["out"];
         assert_eq!(
             result.num_scored_tokens,
