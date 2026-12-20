@@ -1,0 +1,65 @@
+{
+  "engine": "vllm",
+  "version": "0.35.0",
+  "commit": "4cc0dd4cb95e7cbe783e2532778520cfda95b914",
+  "algorithm": "gumbel",
+  "tokenizer": {
+    "repo_id": "Qwen/Qwen3-0.6B",
+    "commit": "c1899de289a04d12100db370d81485cdf75e47ca"
+  },
+  "references": [
+    {
+      "name": "generated_watermarked_essay",
+      "generation": {
+        "model_repo_id": "Qwen/Qwen3-0.6B",
+        "model_commit": "c1899de289a04d12100db370d81485cdf75e47ca",
+        "backend": "cpu",
+        "dtype": "float32",
+        "prompt": "Write an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.",
+        "seed": 123,
+        "watermarking": true,
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "min_tokens": 220,
+        "max_tokens": 400,
+        "chat_template_enable_thinking": false,
+        "finish_reason": "stop",
+        "output_token_count": 375,
+        "terminal_token_ids": [151645],
+        "full_output_detection": {
+          "num_scored_tokens": 366,
+          "score": 532.6672134300269,
+          "p_value": 8.295675063132437e-15,
+          "is_watermarked": true
+        }
+      },
+      "in": {
+        "text": "Public libraries are vital institutions that play a significant role in helping people learn new skills. They offer a diverse range of resources, including books, computers, and educational materials, which are essential for personal development and community engagement. A public library is more than just a place for reading; it is a community hub that fosters learning and provides opportunities for people of all ages and backgrounds to explore new skills.\n\nOne of the most significant benefits of public libraries is the access to educational materials. These resources are often available in multiple languages, making them an inclusive space for people from different cultural backgrounds. By providing access to books and educational materials, libraries help individuals develop a deeper understanding of their surroundings and the world around them. For example, a library might have a section dedicated to developing digital literacy skills, which can empower individuals to use technology effectively in various aspects of life.\n\nAnother benefit of public libraries is the opportunity for community engagement and lifelong learning. By offering free access to educational programs, libraries encourage individuals to participate in ongoing learning. This not only fosters personal growth but also strengthens community bonds. For instance, a library might host workshops on art, music, and science, which provide individuals with new skills and opportunities for creative expression.\n\nFurthermore, public libraries provide a space where people can experiment with new skills in a safe and supportive environment. They offer a variety of activities, including coding classes, cooking classes, and even entrepreneurship sessions, which are instrumental in helping individuals gain practical experience. This hands-on approach to learning encourages individuals to take ownership of their learning journey, leading to more active participation and a deeper appreciation for the skills they are acquiring.\n\nIn conclusion, public libraries play a crucial role in helping people learn new skills by providing access to educational resources, fostering community engagement, and encouraging personal and professional growth. Through these benefits, libraries contribute to a more informed and empowered society.",
+        "token_ids": [12676, 20186, 525, 16198, 14336, 429, 1486, 264, 5089, 3476, 304, 10476, 1251, 3960, 501, 7361, 13, 2379, 3010, 264, 16807, 2088, 315, 4963, 11, 2670, 6467, 11, 18495, 11, 323, 16229, 7236, 11, 892, 525, 7565, 369, 4345, 4401, 323, 3942, 19805, 13, 362, 584, 6733, 374, 803, 1091, 1101, 264, 1992, 369, 5290, 26, 432, 374, 264, 3942, 18719, 429, 36313, 388, 6832, 323, 5707, 10488, 369, 1251, 315, 678, 16639, 323, 35476, 311, 13186, 501, 7361, 382, 3966, 315, 279, 1429, 5089, 7567, 315, 584, 20186, 374, 279, 2615, 311, 16229, 7236, 13, 4220, 4963, 525, 3545, 2500, 304, 5248, 15459, 11, 3259, 1105, 458, 28308, 3550, 369, 1251, 504, 2155, 12752, 35476, 13, 3216, 8241, 2615, 311, 6467, 323, 16229, 7236, 11, 20186, 1492, 7775, 2225, 264, 19117, 8660, 315, 862, 39090, 323, 279, 1879, 2163, 1105, 13, 1752, 3110, 11, 264, 6733, 2578, 614, 264, 3772, 12235, 311, 11220, 7377, 51982, 7361, 11, 892, 646, 25219, 7775, 311, 990, 5440, 13444, 304, 5257, 13566, 315, 2272, 382, 14037, 8760, 315, 584, 20186, 374, 279, 6638, 369, 3942, 19805, 323, 50163, 6832, 13, 3216, 10004, 1910, 2615, 311, 16229, 7468, 11, 20186, 14907, 7775, 311, 15759, 304, 14195, 6832, 13, 1096, 537, 1172, 36313, 388, 4345, 6513, 714, 1083, 95831, 3942, 26363, 13, 1752, 2867, 11, 264, 6733, 2578, 3468, 34836, 389, 1947, 11, 4627, 11, 323, 8038, 11, 892, 3410, 7775, 448, 501, 7361, 323, 10488, 369, 11521, 7493, 382, 56317, 11, 584, 20186, 3410, 264, 3550, 1380, 1251, 646, 9342, 448, 501, 7361, 304, 264, 6092, 323, 32345, 4573, 13, 2379, 3010, 264, 8045, 315, 7488, 11, 2670, 10822, 6846, 11, 17233, 6846, 11, 323, 1496, 74405, 15704, 11, 892, 525, 40945, 304, 10476, 7775, 8722, 14976, 3139, 13, 1096, 6078, 10326, 5486, 311, 6832, 36067, 7775, 311, 1896, 15278, 315, 862, 6832, 11618, 11, 6388, 311, 803, 4541, 20239, 323, 264, 19117, 34896, 369, 279, 7361, 807, 525, 41890, 382, 641, 16688, 11, 584, 20186, 1486, 264, 16587, 3476, 304, 10476, 1251, 3960, 501, 7361, 553, 8241, 2615, 311, 16229, 4963, 11, 85544, 3942, 19805, 11, 323, 25836, 4345, 323, 6584, 6513, 13, 16904, 1493, 7567, 11, 20186, 16792, 311, 264, 803, 15987, 323, 61835, 8232, 13],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 365,
+        "score": 532.0938284776574,
+        "p_value": 6.790739304063905e-15,
+        "is_watermarked": true
+      },
+      "alternate_detections": [
+        {
+          "name": "wrong_key_43",
+          "key": 43,
+          "out": {
+            "num_scored_tokens": 365,
+            "score": 377.10773042636424,
+            "p_value": 0.25969905462876475,
+            "is_watermarked": false
+          }
+        }
+      ]
+    }
+  ]
+}
