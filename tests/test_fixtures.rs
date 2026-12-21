@@ -143,10 +143,38 @@ fn test_all_fixtures() {
     }
 }
 
+// Reference data only. Move these releases into VLLM_FIXTURES once the
+// Rust detector can be checked against their recorded outputs.
+const DUAL_KEY_RELEASES: &[VllmRelease] = &[
+    VllmRelease::V0_30_0,
+    VllmRelease::V0_31_0,
+    VllmRelease::V0_32_0,
+    VllmRelease::V0_33_0,
+    VllmRelease::V0_34_0,
+    VllmRelease::V0_35_0,
+];
+
 #[test]
 fn test_vllm_fixture_inventory() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vllm");
     let mut expected: Vec<_> = VLLM_FIXTURES.iter().map(ExpectedFixture::path).collect();
+    for release in DUAL_KEY_RELEASES {
+        let path = root.join(release.to_string()).join("dual_key_gumbel.json");
+        let fixture: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(fixture["engine"], "vllm");
+        assert_eq!(fixture["version"], release.to_string());
+        assert_eq!(fixture["algorithm"], "dual_key_gumbel");
+        let cases = fixture["references"].as_array().unwrap();
+        for alpha in [0.0, 0.1, 0.2, 0.5, 0.8, 1.0] {
+            assert!(
+                cases.iter().any(|case| case["in"]["alpha"] == alpha),
+                "Missing alpha={alpha} in {}",
+                path.display()
+            );
+        }
+        expected.push(path);
+    }
     expected.sort();
     assert_eq!(json_paths(&root).unwrap(), expected);
 }
