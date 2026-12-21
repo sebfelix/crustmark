@@ -1,3 +1,4 @@
+use crate::statistics::gamma_survival_integer_shape;
 use crate::{Profile, ResolveError, SchemeId, philox::philox_word, resolve};
 
 /// Statistics and decision returned by a watermark detector.
@@ -48,6 +49,12 @@ impl DetectorKind {
                 let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
                 -f64::from(-philox_uniform).ln_1p()
             }
+        }
+    }
+
+    fn p_value(&self, score: f64, num_scored_tokens: usize) -> f64 {
+        match self {
+            Self::Gumbel { .. } => gamma_survival_integer_shape(score, num_scored_tokens),
         }
     }
 }
@@ -127,34 +134,12 @@ impl WatermarkDetector {
         (len, total_score)
     }
 
-    fn gamma_survival_integer_shape(score: f64, shape: usize) -> f64 {
-        if shape == 0 || score <= 0.0 {
-            return 1.0;
-        }
-        let log_score = score.ln();
-        let mut log_term: f64 = 0.0;
-        let mut max_log_term: f64 = 0.0;
-        let mut log_terms = Vec::with_capacity(shape);
-        log_terms.push(log_term);
-        for index in 1..shape {
-            log_term += log_score - (index as f64).ln();
-            log_terms.push(log_term);
-            max_log_term = max_log_term.max(log_term);
-        }
-        let inner_sum: f64 = log_terms
-            .iter()
-            .map(|&term| (term - max_log_term).exp())
-            .sum();
-        let log_sum = max_log_term + inner_sum.ln();
-        1_f64.min((0_f64.min(-score + log_sum)).exp())
-    }
-
     /// Score token IDs and compare their p-value with the profile threshold.
     ///
     /// An empty input has a p-value of 1 and is not watermarked.
     pub fn detect(&self, token_ids: &[u32]) -> Detection {
         let (num_scored_tokens, score) = self.collect_scores(token_ids);
-        let p_value = Self::gamma_survival_integer_shape(score, num_scored_tokens);
+        let p_value = self.kind.p_value(score, num_scored_tokens);
         Detection {
             num_scored_tokens,
             score,
@@ -241,20 +226,6 @@ mod tests {
 
         let empty_output = detector.collect_scores(&[]);
         assert_eq!(empty_output, (0, 0.0));
-    }
-
-    #[test]
-    fn test_gamma_survival_integer_shape() {
-        assert_eq!(
-            WatermarkDetector::gamma_survival_integer_shape(3.555, 0),
-            1.0
-        );
-        assert_eq!(
-            WatermarkDetector::gamma_survival_integer_shape(-0.1, 5),
-            1.0
-        );
-        let p_value = WatermarkDetector::gamma_survival_integer_shape(3.6035536941461612, 5);
-        assert!((p_value - 0.7057587701966649).abs() < 1e-14);
     }
 
     #[test]
