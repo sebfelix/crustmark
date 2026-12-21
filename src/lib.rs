@@ -6,6 +6,7 @@
 #![warn(missing_docs)]
 
 mod detector;
+mod key_derivation;
 mod philox;
 mod profiles;
 mod statistics;
