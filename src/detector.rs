@@ -38,6 +38,20 @@ enum DetectorKind {
     Gumbel { key: u64 },
 }
 
+impl DetectorKind {
+    fn score_token(&self, context: &[i64], token_id: u32) -> f64 {
+        match self {
+            Self::Gumbel { key } => {
+                let philox_word = philox_word(*key, context, token_id);
+                let mantissa = philox_word >> 8;
+                // 2^24 + 1 = 16_777_217
+                let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
+                -f64::from(-philox_uniform).ln_1p()
+            }
+        }
+    }
+}
+
 /// A detector for token IDs using the scheme selected by a [`Profile`].
 pub struct WatermarkDetector {
     kind: DetectorKind,
@@ -102,24 +116,12 @@ impl WatermarkDetector {
         selected
     }
 
-    pub(crate) fn score_token(&self, context: &[i64], token_id: u32) -> f64 {
-        match self.kind {
-            DetectorKind::Gumbel { key } => {
-                let philox_word = philox_word(key, context, token_id);
-                let mantissa = philox_word >> 8;
-                // 2^24 + 1 = 16_777_217
-                let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
-                -f64::from(-philox_uniform).ln_1p()
-            }
-        }
-    }
-
     fn collect_scores(&self, token_ids: &[u32]) -> (usize, f64) {
         let inputs: Vec<(usize, Vec<i64>, u32)> = self.prepare_inputs(token_ids);
         let mut total_score = 0.0;
         let len = inputs.len();
         for (_, context, token_id) in inputs {
-            let score = self.score_token(&context, token_id);
+            let score = self.kind.score_token(&context, token_id);
             total_score += score;
         }
         (len, total_score)
@@ -227,7 +229,7 @@ mod tests {
     #[test]
     fn test_score_token() {
         let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
-        let score = detector.score_token(&[7, 11], 13);
+        let score = detector.kind.score_token(&[7, 11], 13);
         assert_eq!(score, 2.1376499409991303);
     }
 
