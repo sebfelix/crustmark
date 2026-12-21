@@ -1,3 +1,4 @@
+use crate::statistics::gamma_survival_integer_shape;
 use crate::{Profile, ResolveError, SchemeId, philox::philox_word, resolve};
 
 /// Statistics and decision returned by a watermark detector.
@@ -34,19 +35,43 @@ pub enum BuildError {
     Config(#[from] ConfigError),
 }
 
+enum DetectorKind {
+    Gumbel { key: u64 },
+}
+
+impl DetectorKind {
+    fn score_token(&self, context: &[i64], token_id: u32) -> f64 {
+        match self {
+            Self::Gumbel { key } => {
+                let philox_word = philox_word(*key, context, token_id);
+                let mantissa = philox_word >> 8;
+                // 2^24 + 1 = 16_777_217
+                let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
+                -f64::from(-philox_uniform).ln_1p()
+            }
+        }
+    }
+
+    fn p_value(&self, score: f64, num_scored_tokens: usize) -> f64 {
+        match self {
+            Self::Gumbel { .. } => gamma_survival_integer_shape(score, num_scored_tokens),
+        }
+    }
+}
+
 /// A detector for token IDs using the scheme selected by a [`Profile`].
 pub struct WatermarkDetector {
+    kind: DetectorKind,
     deduplicate_contexts: bool,
     threshold: f64,
-    key: u64,
     context_width: usize,
 }
 
 impl WatermarkDetector {
     fn new(
+        kind: DetectorKind,
         deduplicate_contexts: bool,
         threshold: f64,
-        key: u64,
         context_width: usize,
     ) -> Result<Self, ConfigError> {
         if context_width == 0 {
@@ -56,9 +81,9 @@ impl WatermarkDetector {
             return Err(ConfigError::InvalidThreshold);
         }
         Ok(Self {
+            kind,
             deduplicate_contexts,
             threshold,
-            key,
             context_width,
         })
     }
@@ -70,9 +95,9 @@ impl WatermarkDetector {
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match resolve(profile).map_err(BuildError::Resolve)? {
             SchemeId::VllmGumbelPhiloxV1 => Self::new(
+                DetectorKind::Gumbel { key: profile.key },
                 profile.deduplicate_contexts,
                 profile.threshold,
-                profile.key,
                 profile.context_width,
             )
             .map_err(BuildError::Config),
@@ -98,45 +123,15 @@ impl WatermarkDetector {
         selected
     }
 
-    pub(crate) fn score_token(&self, context: &[i64], token_id: u32) -> f64 {
-        let philox_word = philox_word(self.key, context, token_id);
-        let mantissa = philox_word >> 8;
-        // 2^24 + 1 = 16_777_217
-        let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
-        -f64::from(-philox_uniform).ln_1p()
-    }
-
     fn collect_scores(&self, token_ids: &[u32]) -> (usize, f64) {
         let inputs: Vec<(usize, Vec<i64>, u32)> = self.prepare_inputs(token_ids);
         let mut total_score = 0.0;
         let len = inputs.len();
         for (_, context, token_id) in inputs {
-            let score = self.score_token(&context, token_id);
+            let score = self.kind.score_token(&context, token_id);
             total_score += score;
         }
         (len, total_score)
-    }
-
-    fn gamma_survival_integer_shape(score: f64, shape: usize) -> f64 {
-        if shape == 0 || score <= 0.0 {
-            return 1.0;
-        }
-        let log_score = score.ln();
-        let mut log_term: f64 = 0.0;
-        let mut max_log_term: f64 = 0.0;
-        let mut log_terms = Vec::with_capacity(shape);
-        log_terms.push(log_term);
-        for index in 1..shape {
-            log_term += log_score - (index as f64).ln();
-            log_terms.push(log_term);
-            max_log_term = max_log_term.max(log_term);
-        }
-        let inner_sum: f64 = log_terms
-            .iter()
-            .map(|&term| (term - max_log_term).exp())
-            .sum();
-        let log_sum = max_log_term + inner_sum.ln();
-        1_f64.min((0_f64.min(-score + log_sum)).exp())
     }
 
     /// Score token IDs and compare their p-value with the profile threshold.
@@ -144,7 +139,7 @@ impl WatermarkDetector {
     /// An empty input has a p-value of 1 and is not watermarked.
     pub fn detect(&self, token_ids: &[u32]) -> Detection {
         let (num_scored_tokens, score) = self.collect_scores(token_ids);
-        let p_value = Self::gamma_survival_integer_shape(score, num_scored_tokens);
+        let p_value = self.kind.p_value(score, num_scored_tokens);
         Detection {
             num_scored_tokens,
             score,
@@ -158,13 +153,22 @@ impl WatermarkDetector {
 mod tests {
     use super::*;
 
-    fn create_detector(deduplicate_contexts: bool) -> WatermarkDetector {
-        WatermarkDetector::new(deduplicate_contexts, 0.01, 42, 2).unwrap()
+    fn create_gumbel_detector(
+        deduplicate_contexts: bool,
+        threshold: f64,
+        context_width: usize,
+    ) -> Result<WatermarkDetector, ConfigError> {
+        WatermarkDetector::new(
+            DetectorKind::Gumbel { key: 42 },
+            deduplicate_contexts,
+            threshold,
+            context_width,
+        )
     }
 
     #[test]
     fn repeated_context_is_scored_once() {
-        let detector = create_detector(true);
+        let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
         let selected = detector.prepare_inputs(&[7, 11, 13, 7, 11, 17]);
 
         assert_eq!(selected.len(), 5);
@@ -177,7 +181,7 @@ mod tests {
 
     #[test]
     fn repeated_context_is_scored_multiple_times() {
-        let detector = create_detector(false);
+        let detector = create_gumbel_detector(false, 0.01, 2).unwrap();
         let selected = detector.prepare_inputs(&[7, 11, 13, 7, 11, 17]);
 
         assert_eq!(selected.len(), 6);
@@ -186,7 +190,7 @@ mod tests {
     #[test]
     fn test_invalid_context_width() {
         assert!(matches!(
-            WatermarkDetector::new(true, 0.01, 42, 0),
+            create_gumbel_detector(true, 0.01, 0),
             Err(ConfigError::InvalidContextWidth)
         ));
     }
@@ -194,29 +198,29 @@ mod tests {
     #[test]
     fn test_invalid_threshold() {
         assert!(matches!(
-            WatermarkDetector::new(true, 0.0, 42, 2),
+            create_gumbel_detector(true, 0.0, 2),
             Err(ConfigError::InvalidThreshold)
         ));
         assert!(matches!(
-            WatermarkDetector::new(true, 1.0, 42, 2),
+            create_gumbel_detector(true, 1.0, 2),
             Err(ConfigError::InvalidThreshold)
         ));
         assert!(matches!(
-            WatermarkDetector::new(true, f64::NAN, 42, 2),
+            create_gumbel_detector(true, f64::NAN, 2),
             Err(ConfigError::InvalidThreshold)
         ));
     }
 
     #[test]
     fn test_score_token() {
-        let detector = create_detector(true);
-        let score = detector.score_token(&[7, 11], 13);
+        let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
+        let score = detector.kind.score_token(&[7, 11], 13);
         assert_eq!(score, 2.1376499409991303);
     }
 
     #[test]
     fn test_collect_scores() {
-        let detector = create_detector(true);
+        let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
         let output = detector.collect_scores(&[7, 11, 13, 7, 11, 17]);
         assert_eq!(output, (5, 3.6035536941461612));
 
@@ -225,22 +229,8 @@ mod tests {
     }
 
     #[test]
-    fn test_gamma_survival_integer_shape() {
-        assert_eq!(
-            WatermarkDetector::gamma_survival_integer_shape(3.555, 0),
-            1.0
-        );
-        assert_eq!(
-            WatermarkDetector::gamma_survival_integer_shape(-0.1, 5),
-            1.0
-        );
-        let p_value = WatermarkDetector::gamma_survival_integer_shape(3.6035536941461612, 5);
-        assert!((p_value - 0.7057587701966649).abs() < 1e-14);
-    }
-
-    #[test]
     fn test_detect() {
-        let detector = create_detector(true);
+        let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
         let detection = detector.detect(&[7, 11, 13, 7, 11, 17]);
         assert_eq!(detection.num_scored_tokens, 5);
         assert_eq!(detection.score, 3.6035536941461612);
@@ -253,7 +243,7 @@ mod tests {
         assert_eq!(empty_detection.p_value, 1.0);
         assert!(!empty_detection.is_watermarked);
 
-        let detector_2 = WatermarkDetector::new(true, 0.7057587701966649, 42, 2).unwrap();
+        let detector_2 = create_gumbel_detector(true, 0.7057587701966649, 2).unwrap();
         let detection_2 = detector_2.detect(&[7, 11, 13, 7, 11, 17]);
         assert!(detection_2.is_watermarked);
     }

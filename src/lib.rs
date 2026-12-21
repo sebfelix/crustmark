@@ -8,6 +8,7 @@
 mod detector;
 mod philox;
 mod profiles;
+mod statistics;
 mod text;
 
 pub use profiles::{
