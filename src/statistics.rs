@@ -21,6 +21,13 @@ pub(crate) fn gamma_survival_integer_shape(score: f64, shape: usize) -> f64 {
     1_f64.min((0_f64.min(-score + log_sum)).exp())
 }
 
+pub(crate) fn gamma_survival(score: f64, shape: f64) -> f64 {
+    if shape == 0.0 || score <= 0.0 {
+        return 1.0;
+    };
+    spec_math::cephes64::igamc(shape, score)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

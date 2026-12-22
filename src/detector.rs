@@ -1,5 +1,9 @@
-use crate::statistics::gamma_survival_integer_shape;
+use crate::key_derivation::{
+    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
+};
+use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
 use crate::{Profile, ResolveError, SchemeId, philox::philox_word, resolve};
+use crate::{VllmAlgorithm, WatermarkingAlgorithm};
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -22,6 +26,9 @@ pub enum ConfigError {
     /// Threshold was outside the open interval (0, 1).
     #[error("Threshold must be strictly in (0,1).")]
     InvalidThreshold,
+    /// `alpha` was outside the closed interval [0,1].
+    #[error("Alpha must be in [0,1].")]
+    InvalidAlpha,
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -37,17 +44,29 @@ pub enum BuildError {
 
 enum DetectorKind {
     Gumbel { key: u64 },
+    DualKeyGumbel { key_a: u64, key_b: u64, alpha: f64 },
 }
 
 impl DetectorKind {
+    fn gumbel_score(key: u64, context: &[i64], token_id: u32) -> f64 {
+        let philox_word = philox_word(key, context, token_id);
+        let mantissa = philox_word >> 8;
+        // 2^24 + 1 = 16_777_217
+        let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
+        -f64::from(-philox_uniform).ln_1p()
+    }
+
     fn score_token(&self, context: &[i64], token_id: u32) -> f64 {
         match self {
-            Self::Gumbel { key } => {
-                let philox_word = philox_word(*key, context, token_id);
-                let mantissa = philox_word >> 8;
-                // 2^24 + 1 = 16_777_217
-                let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
-                -f64::from(-philox_uniform).ln_1p()
+            Self::Gumbel { key } => Self::gumbel_score(*key, context, token_id),
+            Self::DualKeyGumbel {
+                key_a,
+                key_b,
+                alpha,
+            } => {
+                let s_a = Self::gumbel_score(*key_a, context, token_id);
+                let s_b = Self::gumbel_score(*key_b, context, token_id);
+                (1.0 - alpha) * s_a + alpha * s_b
             }
         }
     }
@@ -55,6 +74,16 @@ impl DetectorKind {
     fn p_value(&self, score: f64, num_scored_tokens: usize) -> f64 {
         match self {
             Self::Gumbel { .. } => gamma_survival_integer_shape(score, num_scored_tokens),
+            Self::DualKeyGumbel { alpha, .. } => {
+                let variance = (1.0 - alpha).powi(2) + alpha.powi(2);
+                let scaled_score = score / variance;
+                let shape = num_scored_tokens as f64 / variance;
+                if matches!(*alpha, 0.0 | 0.5 | 1.0) {
+                    gamma_survival_integer_shape(scaled_score, shape.round() as usize)
+                } else {
+                    gamma_survival(scaled_score, shape)
+                }
+            }
         }
     }
 }
@@ -80,6 +109,11 @@ impl WatermarkDetector {
         if threshold <= 0.0 || threshold >= 1.0 || threshold.is_nan() {
             return Err(ConfigError::InvalidThreshold);
         }
+        if let DetectorKind::DualKeyGumbel { alpha, .. } = kind
+            && !(0.0..=1.0).contains(&alpha)
+        {
+            return Err(ConfigError::InvalidAlpha);
+        }
         Ok(Self {
             kind,
             deduplicate_contexts,
@@ -91,17 +125,31 @@ impl WatermarkDetector {
     /// Build a detector from a supported profile with valid settings.
     ///
     /// Returns an error if the scheme is unsupported, the context width is zero,
-    /// or the threshold is not strictly between zero and one.
+    /// the threshold is not strictly between zero and one, or if `alpha` is not
+    /// between zero and one when using dual-key gumbel-max.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
-        match resolve(profile).map_err(BuildError::Resolve)? {
-            SchemeId::VllmGumbelPhiloxV1 => Self::new(
-                DetectorKind::Gumbel { key: profile.key },
-                profile.deduplicate_contexts,
-                profile.threshold,
-                profile.context_width,
-            )
-            .map_err(BuildError::Config),
-        }
+        let kind = match resolve(profile)? {
+            SchemeId::VllmGumbelPhiloxV1 => DetectorKind::Gumbel { key: profile.key },
+            SchemeId::VllmDualKeyGumbelPhiloxV1 => {
+                let WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha }) =
+                    &profile.algorithm
+                else {
+                    return Err(ResolveError::UnsupportedProfile.into());
+                };
+                DetectorKind::DualKeyGumbel {
+                    key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, profile.key),
+                    key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, profile.key),
+                    alpha: *alpha,
+                }
+            }
+        };
+        Self::new(
+            kind,
+            profile.deduplicate_contexts,
+            profile.threshold,
+            profile.context_width,
+        )
+        .map_err(BuildError::Config)
     }
 
     fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<(usize, Vec<i64>, u32)> {
@@ -152,6 +200,77 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Prf, ProviderRelease, VllmPrf, VllmRelease};
+
+    fn dual_key_profile(alpha: f64) -> Profile {
+        Profile {
+            release: ProviderRelease::Vllm(VllmRelease::V0_35_0),
+            algorithm: WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha }),
+            prf: Prf::Vllm(VllmPrf::Philox),
+            key: 42,
+            context_width: 2,
+            deduplicate_contexts: true,
+            threshold: 0.01,
+        }
+    }
+
+    #[test]
+    fn dual_key_matches_vllm_basic_across_alpha_values() {
+        // basic_alpha_* in tests/fixtures/vllm/0.35.0/dual_key_gumbel.json
+        for (alpha, score, p_value) in [
+            (0.0, 4.789051663244175, 0.47825347906764226),
+            (0.1, 4.675252649246964, 0.5110813219010863),
+            (0.2, 4.561453635249754, 0.5481369686390525),
+            (0.5, 4.220056593258123, 0.6607368130021263),
+            (0.8, 3.8786595512664923, 0.703649640535757),
+            (1.0, 3.6510615232720713, 0.6966479006609824),
+        ] {
+            let detector = WatermarkDetector::from_profile(&dual_key_profile(alpha)).unwrap();
+            let result = detector.detect(&[7, 11, 13, 7, 11, 17]);
+            assert_eq!(result.num_scored_tokens, 5, "alpha={alpha}");
+            assert!(
+                (result.score - score).abs() <= 1e-12 * score,
+                "alpha={alpha}"
+            );
+            assert!(
+                (result.p_value - p_value).abs() <= 1e-12 * p_value,
+                "alpha={alpha}"
+            );
+            assert!(!result.is_watermarked, "alpha={alpha}");
+        }
+    }
+
+    #[test]
+    fn dual_key_scales_score_for_fractional_gamma_shape() {
+        // vLLM 0.35.0 long_repeated_all_scored_alpha_0.8. Omitting the score
+        // scaling changes the decision at the 0.01 threshold.
+        let profile = Profile {
+            context_width: 4,
+            deduplicate_contexts: false,
+            ..dual_key_profile(0.8)
+        };
+        let detector = WatermarkDetector::from_profile(&profile).unwrap();
+        let result = detector.detect(&[7, 11, 13, 17, 19, 23, 29, 31].repeat(10));
+        let score = 112.06080745374041;
+        let p_value = 4.757160423021923e-5;
+        assert_eq!(result.num_scored_tokens, 80);
+        assert!((result.score - score).abs() <= 1e-12 * score);
+        assert!((result.p_value - p_value).abs() <= 1e-12 * p_value);
+        assert!(result.is_watermarked);
+    }
+
+    #[test]
+    fn dual_key_rejects_invalid_alpha() {
+        for alpha in [-0.1, 1.1, f64::NAN, f64::NEG_INFINITY, f64::INFINITY] {
+            assert!(
+                matches!(
+                    WatermarkDetector::from_profile(&dual_key_profile(alpha)),
+                    Err(BuildError::Config(ConfigError::InvalidAlpha))
+                ),
+                "alpha={alpha}"
+            );
+        }
+    }
 
     fn create_gumbel_detector(
         deduplicate_contexts: bool,

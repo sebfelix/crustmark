@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 /// Inference engine and release that produced the text.
 pub enum ProviderRelease {
     /// A vLLM release.
@@ -34,11 +36,38 @@ pub enum WatermarkingAlgorithm {
 }
 
 /// vLLM watermarking algorithms supported by the registry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+#[derive(Debug, Clone, Copy, PartialEq, strum::Display)]
 pub enum VllmAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
     Gumbel,
+
+    #[strum(serialize = "dual_key_gumbel")]
+    /// Gumbel-max watermarking with dual-keys and parameter `alpha`.
+    DualKeyGumbel {
+        /// Weight assigned to key B, in the inclusive range [0, 1].
+        /// Key A receives the remaining weight.
+        alpha: f64,
+    },
+}
+
+impl FromStr for VllmAlgorithm {
+    type Err = strum::ParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "gumbel" => Ok(VllmAlgorithm::Gumbel),
+            _ => Err(strum::ParseError::VariantNotFound),
+        }
+    }
+}
+
+impl TryFrom<&str> for VllmAlgorithm {
+    type Error = strum::ParseError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        VllmAlgorithm::from_str(value)
+    }
 }
 
 /// Provider-specific pseudorandom function (PRF).
@@ -60,6 +89,8 @@ pub enum VllmPrf {
 pub enum SchemeId {
     /// vLLM Gumbel-max with the Philox PRF, as verified for supported releases.
     VllmGumbelPhiloxV1,
+    /// vLLM dual-key Gumbel-max with the Philox PRF.
+    VllmDualKeyGumbelPhiloxV1,
 }
 
 /// Settings needed to match a watermarking deployment.
@@ -107,6 +138,10 @@ pub fn resolve(profile: &Profile) -> Result<SchemeId, ResolveError> {
             (WatermarkingAlgorithm::Vllm(VllmAlgorithm::Gumbel), Prf::Vllm(VllmPrf::Philox)) => {
                 Ok(SchemeId::VllmGumbelPhiloxV1)
             }
+            (
+                WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { .. }),
+                Prf::Vllm(VllmPrf::Philox),
+            ) => Ok(SchemeId::VllmDualKeyGumbelPhiloxV1),
         },
     }
 }
@@ -119,6 +154,50 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn gumbel_parses_by_name() {
+        assert_eq!("gumbel".parse::<VllmAlgorithm>(), Ok(Gumbel));
+        assert_eq!(VllmAlgorithm::try_from("gumbel"), Ok(Gumbel));
+    }
+
+    #[test]
+    fn parsing_rejects_missing_alpha_and_unknown_algorithms() {
+        for name in ["dual_key_gumbel", "unknown", ""] {
+            let expected = Err(strum::ParseError::VariantNotFound);
+            assert_eq!(name.parse::<VllmAlgorithm>(), expected, "{name:?}");
+            assert_eq!(VllmAlgorithm::try_from(name), expected, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn dual_key_gumbel_resolves_across_releases() {
+        for release in [
+            VllmRelease::V0_30_0,
+            VllmRelease::V0_31_0,
+            VllmRelease::V0_32_0,
+            VllmRelease::V0_33_0,
+            VllmRelease::V0_34_0,
+            VllmRelease::V0_35_0,
+        ] {
+            for alpha in [0.0, 0.1, 0.2, 0.5, 0.8, 1.0] {
+                let profile = Profile {
+                    release: ProviderRelease::Vllm(release),
+                    algorithm: WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha }),
+                    prf: Prf::Vllm(Philox),
+                    key: 42,
+                    context_width: 2,
+                    deduplicate_contexts: true,
+                    threshold: 0.01,
+                };
+                assert_eq!(
+                    resolve(&profile),
+                    Ok(SchemeId::VllmDualKeyGumbelPhiloxV1),
+                    "vLLM {release}, alpha={alpha}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn test_resolve_profiles() {
