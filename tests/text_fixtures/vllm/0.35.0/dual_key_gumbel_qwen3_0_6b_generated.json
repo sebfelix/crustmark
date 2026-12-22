@@ -1,0 +1,110 @@
+{
+  "engine": "vllm",
+  "version": "0.35.0",
+  "commit": "4cc0dd4cb95e7cbe783e2532778520cfda95b914",
+  "algorithm": "dual_key_gumbel",
+  "tokenizer": {
+    "repo_id": "Qwen/Qwen3-0.6B",
+    "commit": "c1899de289a04d12100db370d81485cdf75e47ca"
+  },
+  "references": [
+    {
+      "name": "generated_watermarked_essay",
+      "generation": {
+        "model_repo_id": "Qwen/Qwen3-0.6B",
+        "model_commit": "c1899de289a04d12100db370d81485cdf75e47ca",
+        "backend": "cpu",
+        "dtype": "float32",
+        "prompt": "Write an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.",
+        "seed": 123,
+        "watermarking": true,
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "min_tokens": 220,
+        "max_tokens": 400,
+        "chat_template_enable_thinking": false,
+        "finish_reason": "stop",
+        "output_token_count": 367,
+        "terminal_token_ids": [
+          151645
+        ],
+        "full_output_detection": {
+          "num_scored_tokens": 363,
+          "score": 504.02838869562083,
+          "p_value": 1.2330174531962071e-13,
+          "is_watermarked": true
+        }
+      },
+      "in": {
+        "text": "Public libraries are vital institutions that play a significant role in helping people learn new skills. They provide a safe, accessible space where individuals can explore, discover, and develop essential skills in various disciplines. Whether it's reading, writing, math, or technology, libraries offer a variety of resources and programs designed to empower people to grow and connect with the world around them.\n\nOne of the most important benefits of public libraries is the opportunity they offer for learning in a non-academic setting. Unlike traditional classrooms, where students often struggle with time management, social skills, and self-discipline, libraries create an environment where individuals can focus on their learning goals without the pressure of competition or deadlines. This allows people to develop essential life skills in a more relaxed and community-oriented setting.\n\nAnother key benefit is the availability of educational materials. Libraries are often home to a vast collection of books, magazines, computers, and technology tools, making it easy for users to access information and resources that would otherwise be difficult to obtain. This access to diverse materials supports both personal learning and the broader goal of education and lifelong learning.\n\nFurthermore, libraries often host workshops, seminars, and classes on various topics, from art to coding, which provide hands-on experience and opportunities for learning. These programs help individuals not only gain knowledge but also develop practical skills that can be applied in their daily lives.\n\nPublic libraries also support the development of critical thinking and problem-solving abilities by encouraging users to explore, ask questions, and collaborate in learning. This fosters a deeper understanding of subjects and promotes a mindset of curiosity and exploration.\n\nIn conclusion, public libraries play a crucial role in helping people learn new skills by providing access to educational resources, fostering community engagement, and offering opportunities for practical and lifelong learning. Their impact extends beyond individual growth, contributing to a more knowledgeable and engaged society.",
+        "token_ids": [12676, 20186, 525, 16198, 14336, 429, 1486, 264, 5089, 3476, 304, 10476, 1251, 3960, 501, 7361, 13, 2379, 3410, 264, 6092, 11, 15614, 3550, 1380, 7775, 646, 13186, 11, 6997, 11, 323, 2225, 7565, 7361, 304, 5257, 48155, 13, 13139, 432, 594, 5290, 11, 4378, 11, 6888, 11, 476, 5440, 11, 20186, 3010, 264, 8045, 315, 4963, 323, 7468, 6188, 311, 25219, 1251, 311, 3063, 323, 4564, 448, 279, 1879, 2163, 1105, 382, 3966, 315, 279, 1429, 2989, 7567, 315, 584, 20186, 374, 279, 6638, 807, 3010, 369, 6832, 304, 264, 2477, 37598, 69758, 6243, 13, 26048, 8606, 57116, 11, 1380, 4143, 3545, 14651, 448, 882, 6240, 11, 3590, 7361, 11, 323, 656, 51665, 47429, 11, 20186, 1855, 458, 4573, 1380, 7775, 646, 5244, 389, 862, 6832, 8845, 2041, 279, 7262, 315, 10707, 476, 57882, 13, 1096, 6147, 1251, 311, 2225, 7565, 2272, 7361, 304, 264, 803, 30367, 323, 3942, 35085, 6243, 382, 14037, 1376, 8760, 374, 279, 18048, 315, 16229, 7236, 13, 54512, 525, 3545, 2114, 311, 264, 12767, 4426, 315, 6467, 11, 31847, 11, 18495, 11, 323, 5440, 7375, 11, 3259, 432, 4135, 369, 3847, 311, 2615, 1995, 323, 4963, 429, 1035, 5937, 387, 5000, 311, 6851, 13, 1096, 2615, 311, 16807, 7236, 11554, 2176, 4345, 6832, 323, 279, 26829, 5795, 315, 6731, 323, 50163, 6832, 382, 56317, 11, 20186, 3545, 3468, 34836, 11, 67469, 11, 323, 6846, 389, 5257, 13347, 11, 504, 1947, 311, 10822, 11, 892, 3410, 6078, 10326, 3139, 323, 10488, 369, 6832, 13, 4220, 7468, 1492, 7775, 537, 1172, 8722, 6540, 714, 1083, 2225, 14976, 7361, 429, 646, 387, 9251, 304, 862, 7298, 6305, 382, 12676, 20186, 1083, 1824, 279, 4401, 315, 9023, 7274, 323, 3491, 98146, 17541, 553, 25836, 3847, 311, 13186, 11, 2548, 4755, 11, 323, 50596, 304, 6832, 13, 1096, 36313, 388, 264, 19117, 8660, 315, 14878, 323, 38890, 264, 39443, 315, 40228, 323, 26403, 382, 641, 16688, 11, 584, 20186, 1486, 264, 16587, 3476, 304, 10476, 1251, 3960, 501, 7361, 553, 8241, 2615, 311, 16229, 4963, 11, 85544, 3942, 19805, 11, 323, 10004, 10488, 369, 14976, 323, 50163, 6832, 13, 10964, 5421, 2239, 7797, 3842, 6513, 11, 28720, 311, 264, 803, 40966, 323, 16634, 8232, 13],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "alpha": 0.1,
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 362,
+        "score": 503.98123734530134,
+        "p_value": 8.318086638517171e-14,
+        "is_watermarked": true
+      },
+      "alternate_detections": [
+        {
+          "name": "wrong_key_43",
+          "key": 43,
+          "out": {
+            "num_scored_tokens": 362,
+            "score": 356.2607129293091,
+            "p_value": 0.6251394984900094,
+            "is_watermarked": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "generated_unmarked_essay",
+      "generation": {
+        "model_repo_id": "Qwen/Qwen3-0.6B",
+        "model_commit": "c1899de289a04d12100db370d81485cdf75e47ca",
+        "backend": "cpu",
+        "dtype": "float32",
+        "prompt": "Write an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.",
+        "seed": 123,
+        "watermarking": false,
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "min_tokens": 220,
+        "max_tokens": 400,
+        "chat_template_enable_thinking": false,
+        "finish_reason": "length",
+        "output_token_count": 400,
+        "terminal_token_ids": [],
+        "full_output_detection": {
+          "num_scored_tokens": 384,
+          "score": 328.5910341947175,
+          "p_value": 0.9994645259802863,
+          "is_watermarked": false
+        }
+      },
+      "in": {
+        "text": "Public libraries are vital institutions that provide a space where people can access resources and tools to learn and grow. They play a significant role in helping individuals develop new skills, and this is one of the most important functions of public libraries. In this essay, we will explore how public libraries help people learn new skills, focusing on three key benefits.\n\nOne of the main ways public libraries help people learn new skills is by offering a variety of educational resources. These resources include books, magazines, online materials, and even physical objects. For example, a library might have access to a library bookshop that sells various books and materials. Additionally, libraries often organize workshops, classes, and training sessions that focus on specific skills. These activities allow people to gain knowledge on different subjects, such as coding, cooking, or language learning. For instance, many libraries offer coding classes where participants can learn how to use programming tools. These programs are often free and open to the public, making learning skills more accessible than traditional classes.\n\nAnother benefit of public libraries is that they provide access to information that may be difficult to obtain in other settings. By offering online resources and digital materials, libraries help individuals acquire knowledge at their own pace and convenience. For example, a library might have access to an online platform where users can learn to use a new technology, such as a mobile app or a digital camera. This allows individuals to learn skills in the comfort of their home, without the need for a dedicated classroom. This flexibility is particularly important in today’s fast-paced world where people often need to learn skills quickly.\n\nLastly, public libraries foster a sense of community by providing opportunities for people to engage in learning together. Libraries often host events, workshops, and discussions where individuals can learn from others and share their knowledge. This community aspect encourages people to explore new skills, as they can learn from different perspectives. For example, a library might have a session where participants work together on a project or read together, which not only enhances their own",
+        "token_ids": [12676, 20186, 525, 16198, 14336, 429, 3410, 264, 3550, 1380, 1251, 646, 2615, 4963, 323, 7375, 311, 3960, 323, 3063, 13, 2379, 1486, 264, 5089, 3476, 304, 10476, 7775, 2225, 501, 7361, 11, 323, 419, 374, 825, 315, 279, 1429, 2989, 5746, 315, 584, 20186, 13, 758, 419, 8895, 11, 582, 686, 13186, 1246, 584, 20186, 1492, 1251, 3960, 501, 7361, 11, 21080, 389, 2326, 1376, 7567, 382, 3966, 315, 279, 1887, 5510, 584, 20186, 1492, 1251, 3960, 501, 7361, 374, 553, 10004, 264, 8045, 315, 16229, 4963, 13, 4220, 4963, 2924, 6467, 11, 31847, 11, 2860, 7236, 11, 323, 1496, 6961, 6171, 13, 1752, 3110, 11, 264, 6733, 2578, 614, 2615, 311, 264, 6733, 2311, 8675, 429, 30778, 5257, 6467, 323, 7236, 13, 22406, 11, 20186, 3545, 30235, 34836, 11, 6846, 11, 323, 4862, 15704, 429, 5244, 389, 3151, 7361, 13, 4220, 7488, 2138, 1251, 311, 8722, 6540, 389, 2155, 14878, 11, 1741, 438, 10822, 11, 17233, 11, 476, 4128, 6832, 13, 1752, 2867, 11, 1657, 20186, 3010, 10822, 6846, 1380, 13026, 646, 3960, 1246, 311, 990, 15473, 7375, 13, 4220, 7468, 525, 3545, 1910, 323, 1787, 311, 279, 584, 11, 3259, 6832, 7361, 803, 15614, 1091, 8606, 6846, 382, 14037, 8760, 315, 584, 20186, 374, 429, 807, 3410, 2615, 311, 1995, 429, 1231, 387, 5000, 311, 6851, 304, 1008, 5003, 13, 3216, 10004, 2860, 4963, 323, 7377, 7236, 11, 20186, 1492, 7775, 21256, 6540, 518, 862, 1828, 17857, 323, 19132, 13, 1752, 3110, 11, 264, 6733, 2578, 614, 2615, 311, 458, 2860, 5339, 1380, 3847, 646, 3960, 311, 990, 264, 501, 5440, 11, 1741, 438, 264, 6371, 906, 476, 264, 7377, 6249, 13, 1096, 6147, 7775, 311, 3960, 7361, 304, 279, 6838, 315, 862, 2114, 11, 2041, 279, 1184, 369, 264, 12235, 24017, 13, 1096, 24177, 374, 7945, 2989, 304, 3351, 748, 4937, 64219, 1879, 1380, 1251, 3545, 1184, 311, 3960, 7361, 6157, 382, 80486, 11, 584, 20186, 29987, 264, 5530, 315, 3942, 553, 8241, 10488, 369, 1251, 311, 16579, 304, 6832, 3786, 13, 54512, 3545, 3468, 4357, 11, 34836, 11, 323, 20333, 1380, 7775, 646, 3960, 504, 3800, 323, 4332, 862, 6540, 13, 1096, 3942, 12893, 36067, 1251, 311, 13186, 501, 7361, 11, 438, 807, 646, 3960, 504, 2155, 38455, 13, 1752, 3110, 11, 264, 6733, 2578, 614, 264, 3797, 1380, 13026, 975, 3786, 389, 264, 2390, 476, 1349, 3786, 11, 892, 537, 1172, 56824, 862, 1828],
+        "key": 42,
+        "context_width": 4,
+        "prf": "philox",
+        "alpha": 0.1,
+        "deduplicate_contexts": true,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 384,
+        "score": 328.5910341947175,
+        "p_value": 0.9994645259802863,
+        "is_watermarked": false
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""Generate one vLLM Gumbel text reference for tests/text_fixtures/vllm/.
+"""Generate one vLLM Gumbel or dual-key Gumbel text reference.
 
 Run with a Python environment containing vLLM, Transformers, and the model weights.
 For example:
@@ -34,10 +34,18 @@ def arguments():
     parser.add_argument("--model-path", type=Path, help="Use a local snapshot of that repo")
     parser.add_argument("--revision", default=REVISION, help="Pinned model/tokenizer commit")
     parser.add_argument("--watermarking", choices=("on", "off"), required=True)
+    parser.add_argument("--algorithm", choices=("gumbel", "dual_key_gumbel"), default="gumbel")
+    parser.add_argument("--alpha", type=float, help="Weight of key B for dual_key_gumbel")
     parser.add_argument("--output", type=Path, required=True, help="Write one reference JSON here")
     parser.add_argument("--min-tokens", type=int, default=220)
     parser.add_argument("--max-tokens", type=int, default=400)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.algorithm == "dual_key_gumbel":
+        if args.alpha is None or not 0 <= args.alpha <= 1:
+            parser.error("dual_key_gumbel requires --alpha in [0, 1]")
+    elif args.alpha is not None:
+        parser.error("--alpha requires --algorithm dual_key_gumbel")
+    return args
 
 
 def detection_json(detection):
@@ -66,7 +74,10 @@ def main():
 
     from transformers import AutoTokenizer
     from vllm import LLM, SamplingParams
-    from vllm.v1.watermarking.gumbel import GumbelWatermarkDetector
+    from vllm.v1.watermarking.gumbel import (
+        DualKeyGumbelWatermarkDetector,
+        GumbelWatermarkDetector,
+    )
 
     model = str(args.model_path.resolve()) if args.model_path else args.model_repo_id
     tokenizer = AutoTokenizer.from_pretrained(model, revision=args.revision)
@@ -77,6 +88,16 @@ def main():
         enable_thinking=False,
     )
     watermarking = args.watermarking == "on"
+    detector_type = GumbelWatermarkDetector
+    options = {"context_width": 4, "prf": "philox"}
+    if args.algorithm == "dual_key_gumbel":
+        detector_type = DualKeyGumbelWatermarkDetector
+        options["alpha"] = args.alpha
+    detection_options = {
+        **options,
+        "deduplicate_contexts": True,
+        "p_value_threshold": 0.01,
+    }
     llm_options = {
         "model": model,
         "tokenizer": model,
@@ -92,10 +113,9 @@ def main():
     }
     if watermarking:
         llm_options["watermark_config"] = {
-            "algorithm": "gumbel",
+            "algorithm": args.algorithm,
             "key": 42,
-            "prf": "philox",
-            "context_width": 4,
+            **options,
         }
     llm = LLM(**llm_options)
     output = llm.generate(
@@ -115,13 +135,7 @@ def main():
     if full_ids[: len(content_ids)] != content_ids:
         raise ValueError("Visible text does not re-encode to the generated token IDs")
     terminal_ids = full_ids[len(content_ids) :]
-    detector = GumbelWatermarkDetector(
-        key=42,
-        context_width=4,
-        p_value_threshold=0.01,
-        prf="philox",
-        deduplicate_contexts=True,
-    )
+    detector = detector_type(key=42, **detection_options)
     reference = {
         "name": f"generated_{'watermarked' if watermarking else 'unmarked'}_essay",
         "generation": {
@@ -146,21 +160,12 @@ def main():
             "text": output.text,
             "token_ids": content_ids,
             "key": 42,
-            "context_width": 4,
-            "prf": "philox",
-            "deduplicate_contexts": True,
-            "p_value_threshold": 0.01,
+            **detection_options,
         },
         "out": detection_json(detector.detect(content_ids)),
     }
     if watermarking:
-        wrong_key_detector = GumbelWatermarkDetector(
-            key=43,
-            context_width=4,
-            p_value_threshold=0.01,
-            prf="philox",
-            deduplicate_contexts=True,
-        )
+        wrong_key_detector = detector_type(key=43, **detection_options)
         reference["alternate_detections"] = [
             {
                 "name": "wrong_key_43",
