@@ -1,3 +1,4 @@
+use crate::context::ContextPolicy;
 use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
@@ -97,21 +98,17 @@ impl DetectorKind {
 /// A detector for token IDs using the scheme selected by a [`Profile`].
 pub struct WatermarkDetector {
     kind: DetectorKind,
-    deduplicate_contexts: bool,
+    context_policy: ContextPolicy,
     threshold: f64,
-    context_width: usize,
 }
 
 impl WatermarkDetector {
     fn new(
         kind: DetectorKind,
-        deduplicate_contexts: bool,
+        context_policy: ContextPolicy,
         threshold: f64,
-        context_width: usize,
     ) -> Result<Self, ConfigError> {
-        if context_width == 0 {
-            return Err(ConfigError::InvalidContextWidth);
-        }
+        context_policy.validate()?;
         if threshold <= 0.0 || threshold >= 1.0 || threshold.is_nan() {
             return Err(ConfigError::InvalidThreshold);
         }
@@ -122,9 +119,8 @@ impl WatermarkDetector {
         }
         Ok(Self {
             kind,
-            deduplicate_contexts,
+            context_policy,
             threshold,
-            context_width,
         })
     }
 
@@ -143,6 +139,10 @@ impl WatermarkDetector {
     }
 
     fn from_vllm_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
+        let context_policy = ContextPolicy::Vllm {
+            context_width: profile.context_width,
+            deduplicate_contexts: profile.deduplicate_contexts,
+        };
         let kind = match profile.resolve()? {
             SchemeId::VllmGumbelPhiloxV1 => DetectorKind::Gumbel { key: profile.key },
             SchemeId::VllmDualKeyGumbelPhiloxV1 => {
@@ -156,36 +156,11 @@ impl WatermarkDetector {
                 }
             }
         };
-        Self::new(
-            kind,
-            profile.deduplicate_contexts,
-            profile.threshold,
-            profile.context_width,
-        )
-        .map_err(BuildError::Config)
-    }
-
-    fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<(usize, Vec<i64>, u32)> {
-        let mut prefix: Vec<i64> = vec![-1_i64; self.context_width];
-        let mut seen_contexts: std::collections::HashSet<Vec<i64>> =
-            std::collections::HashSet::<Vec<i64>>::new();
-        let mut selected = Vec::new();
-
-        for (position, &token_id) in token_ids.iter().enumerate() {
-            let context: Vec<i64> = prefix[prefix.len() - self.context_width..].to_vec();
-
-            if !self.deduplicate_contexts || seen_contexts.insert(context.clone()) {
-                selected.push((position, context, token_id));
-            }
-
-            prefix.push(i64::from(token_id));
-        }
-
-        selected
+        Self::new(kind, context_policy, profile.threshold).map_err(BuildError::Config)
     }
 
     fn collect_scores(&self, token_ids: &[u32]) -> (usize, f64) {
-        let inputs: Vec<(usize, Vec<i64>, u32)> = self.prepare_inputs(token_ids);
+        let inputs = self.context_policy.prepare_inputs(token_ids);
         let mut total_score = 0.0;
         let len = inputs.len();
         for (_, context, token_id) in inputs {
@@ -293,31 +268,12 @@ mod tests {
     ) -> Result<WatermarkDetector, ConfigError> {
         WatermarkDetector::new(
             DetectorKind::Gumbel { key: 42 },
-            deduplicate_contexts,
+            ContextPolicy::Vllm {
+                context_width,
+                deduplicate_contexts,
+            },
             threshold,
-            context_width,
         )
-    }
-
-    #[test]
-    fn repeated_context_is_scored_once() {
-        let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
-        let selected = detector.prepare_inputs(&[7, 11, 13, 7, 11, 17]);
-
-        assert_eq!(selected.len(), 5);
-        assert_eq!(selected[0], (0, vec![-1, -1], 7));
-        assert_eq!(selected[1], (1, vec![-1, 7], 11));
-        assert_eq!(selected[2], (2, vec![7, 11], 13));
-        assert_eq!(selected[3], (3, vec![11, 13], 7));
-        assert_eq!(selected[4], (4, vec![13, 7], 11));
-    }
-
-    #[test]
-    fn repeated_context_is_scored_multiple_times() {
-        let detector = create_gumbel_detector(false, 0.01, 2).unwrap();
-        let selected = detector.prepare_inputs(&[7, 11, 13, 7, 11, 17]);
-
-        assert_eq!(selected.len(), 6);
     }
 
     #[test]

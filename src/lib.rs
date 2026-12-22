@@ -34,6 +34,7 @@
 
 #![warn(missing_docs)]
 
+mod context;
 mod detector;
 mod key_derivation;
 mod philox;
