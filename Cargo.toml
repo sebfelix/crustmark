@@ -1,8 +1,8 @@
 [package]
 name = "crustmark"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-description = "A Rust library for detecting text watermarks, starting with vLLM's Gumbel-max."
+description = "Detect vLLM Gumbel-max and dual-key Gumbel-max watermarks in token IDs or text."
 repository = "https://github.com/sebfelix/crustmark"
 readme = "README.md"
 license = "MPL-2.0"
