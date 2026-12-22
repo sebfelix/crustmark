@@ -9,7 +9,8 @@ use crate::{VllmAlgorithm, WatermarkingAlgorithm};
 pub struct Detection {
     /// Number of tokens included in the score after context deduplication.
     pub num_scored_tokens: usize,
-    /// Sum of the per-token Gumbel scores.
+    /// Sum of the per-token scores. Dual-key Gumbel-max weights each
+    /// token's two scores by `1 - alpha` and `alpha` before summing.
     pub score: f64,
     /// Upper-tail probability of this score under the unwatermarked model.
     pub p_value: f64,
@@ -26,7 +27,7 @@ pub enum ConfigError {
     /// Threshold was outside the open interval (0, 1).
     #[error("Threshold must be strictly in (0,1).")]
     InvalidThreshold,
-    /// `alpha` was outside the closed interval [0,1].
+    /// `alpha` was NaN or outside `0.0..=1.0`.
     #[error("Alpha must be in [0,1].")]
     InvalidAlpha,
 }
@@ -124,9 +125,12 @@ impl WatermarkDetector {
 
     /// Build a detector from a supported profile with valid settings.
     ///
-    /// Returns an error if the scheme is unsupported, the context width is zero,
-    /// the threshold is not strictly between zero and one, or if `alpha` is not
-    /// between zero and one when using dual-key gumbel-max.
+    /// # Errors
+    ///
+    /// Returns [`BuildError::Resolve`] for an unsupported scheme or
+    /// [`BuildError::Config`] for invalid settings. The context width must
+    /// be positive and the threshold strictly between zero and one.
+    /// Dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         let kind = match resolve(profile)? {
             SchemeId::VllmGumbelPhiloxV1 => DetectorKind::Gumbel { key: profile.key },

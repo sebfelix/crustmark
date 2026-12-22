@@ -36,6 +36,18 @@ pub enum WatermarkingAlgorithm {
 }
 
 /// vLLM watermarking algorithms supported by the registry.
+///
+/// Display prints only the vLLM algorithm name. Parsing accepts `"gumbel"`.
+/// Construct [`Self::DualKeyGumbel`] explicitly because its name omits `alpha`.
+///
+/// ```
+/// use crustmark::VllmAlgorithm;
+///
+/// let algorithm = VllmAlgorithm::DualKeyGumbel { alpha: 0.2 };
+/// assert_eq!(algorithm.to_string(), "dual_key_gumbel");
+/// assert!("dual_key_gumbel".parse::<VllmAlgorithm>().is_err());
+/// assert_eq!("gumbel".parse(), Ok(VllmAlgorithm::Gumbel));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, strum::Display)]
 pub enum VllmAlgorithm {
     #[strum(serialize = "gumbel")]
@@ -43,10 +55,11 @@ pub enum VllmAlgorithm {
     Gumbel,
 
     #[strum(serialize = "dual_key_gumbel")]
-    /// Gumbel-max watermarking with dual-keys and parameter `alpha`.
+    /// Dual-key Gumbel-max using two keys derived from [`Profile::key`].
     DualKeyGumbel {
-        /// Weight assigned to key B, in the inclusive range [0, 1].
-        /// Key A receives the remaining weight.
+        /// Weight of key B in `0.0..=1.0`. Key A receives `1 - alpha`.
+        /// The vLLM detector defaults to 0.2 in 0.30.0–0.31.0 and 0.1 in
+        /// 0.32.0–0.35.0. Crustmark requires an explicit value.
         alpha: f64,
     },
 }
@@ -103,7 +116,8 @@ pub struct Profile {
     pub algorithm: WatermarkingAlgorithm,
     /// Pseudorandom function used by the algorithm.
     pub prf: Prf,
-    /// Secret or configured watermark key.
+    /// Configured watermark key. For [`VllmAlgorithm::DualKeyGumbel`],
+    /// supply the master key before key derivation.
     pub key: u64,
     /// Number of preceding token IDs used as context; must be positive.
     pub context_width: usize,
