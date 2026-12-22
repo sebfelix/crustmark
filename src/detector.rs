@@ -18,8 +18,9 @@ use tensorrt_llm::TensorRtLlmDetector;
 pub struct Detection {
     /// Number of tokens included in the score after context deduplication.
     pub num_scored_tokens: usize,
-    /// Sum of the per-token scores. SynthID counts the ones across all
-    /// keys at scored positions. vLLM dual-key Gumbel-max weights each
+    /// Sum of the per-token scores. SGLang SynthID counts set bits across keys.
+    /// vLLM SynthID-Text counts set bits across tournament layers.
+    /// vLLM dual-key Gumbel-max weights each
     /// token's two scores by `1 - alpha` and `alpha` before summing.
     /// TensorRT-LLM dual-key Gumbel returns the primary sum or the mean
     /// of both sums, according to which test gives the smaller p-value.
@@ -30,8 +31,8 @@ pub struct Detection {
     /// and variance. Crustmark uses the same approximation.
     /// TensorRT-LLM dual-key Gumbel applies a Bonferroni correction for two tests.
     /// For SynthID, Crustmark uses a one-sided binomial test assuming
-    /// independent fair bits. Only the first eligible occurrence of each
-    /// n-gram contributes to the score and trial count.
+    /// independent fair bits. Each scored token contributes one trial per
+    /// key for SGLang or one trial per tournament layer for vLLM.
     pub p_value: f64,
     /// TensorRT-LLM requires a p-value strictly below the threshold.
     /// vLLM and SGLang also accept equality.
@@ -205,6 +206,7 @@ impl WatermarkDetector {
     /// and `context_history_size` in `1..=2048`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
+    /// vLLM SynthID-Text requires a tournament `depth` in `1..=32`.
     /// TensorRT-LLM requires `context_width` in `1..=64` and a positive or unlimited history.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
@@ -461,7 +463,7 @@ impl WatermarkDetector {
     /// With an empty prompt, scoring starts after a full context window.
     /// Both SGLang Gumbel variants score each distinct context once, up to `max_contexts`.
     ///
-    /// SGLang SynthID and both vLLM schemes ignore the prompt and return the same result as
+    /// SGLang SynthID and all vLLM schemes ignore the prompt and return the same result as
     /// [`Self::detect`]. If no tokens are scored, the p-value is 1.
     ///
     /// # Examples
