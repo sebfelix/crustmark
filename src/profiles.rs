@@ -7,6 +7,15 @@ pub enum ProviderRelease {
     Vllm(VllmRelease),
 }
 
+impl ProviderRelease {
+    /// Git commit of the upstream engine release.
+    pub const fn commit(&self) -> &'static str {
+        match self {
+            Self::Vllm(release) => release.commit(),
+        }
+    }
+}
+
 /// vLLM releases supported by the profile registry.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
@@ -29,6 +38,20 @@ pub enum VllmRelease {
     #[strum(serialize = "0.35.0")]
     /// vLLM 0.35.0.
     V0_35_0,
+}
+
+impl VllmRelease {
+    /// Git commit of the upstream vLLM release.
+    pub const fn commit(self) -> &'static str {
+        match self {
+            Self::V0_30_0 => "ced6857afa0ea7b2e3f0846a62e1394e90f15607",
+            Self::V0_31_0 => "db9527a46873454610df6dbedf79a36d6bf1a7f6",
+            Self::V0_32_0 => "5df63a7203cdb9328d824a27b682e77c7b9928be",
+            Self::V0_33_0 => "4ba787ec9959e566d3b587a796dff07673324da5",
+            Self::V0_34_0 => "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca",
+            Self::V0_35_0 => "4cc0dd4cb95e7cbe783e2532778520cfda95b914",
+        }
+    }
 }
 
 /// Provider-specific watermarking algorithm.

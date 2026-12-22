@@ -86,6 +86,39 @@ fn json_paths(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
+fn assert_dual_key_cases(path: &Path, references: &[serde_json::Value]) {
+    const CASES: &[&str] = &[
+        "basic",
+        "empty",
+        "single_high_token",
+        "long_repeated_deduplicated",
+        "long_repeated_all_scored",
+        "long_varied_high_key",
+        "gumbel_like_positive",
+        "width_one_zero_key",
+        "max_key_width_five",
+        "alternating_keys_positive",
+    ];
+    const ALPHAS: &[f64] = &[0.0, 0.1, 0.2, 0.5, 0.8, 1.0];
+
+    assert_eq!(
+        references.len(),
+        CASES.len() * ALPHAS.len(),
+        "{}",
+        path.display()
+    );
+    for case in CASES {
+        for &alpha in ALPHAS {
+            let name = format!("{case}_alpha_{alpha:.1}");
+            let reference = references
+                .iter()
+                .find(|r| r["name"] == name)
+                .unwrap_or_else(|| panic!("Missing {name} in {}", path.display()));
+            assert_eq!(reference["in"]["alpha"], alpha, "{} {name}", path.display());
+        }
+    }
+}
+
 fn test_single_fixture(expected: &ExpectedFixture) {
     let path = expected.path();
     let fixture =
@@ -99,6 +132,7 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         .parse::<VllmRelease>()
         .unwrap();
     assert_eq!(release, expected.release, "{}", path.display());
+    assert_eq!(json["commit"], release.commit(), "{}", path.display());
     let algorithm = json["algorithm"].as_str().unwrap();
     assert_eq!(algorithm, expected.algorithm, "{}", path.display());
 
@@ -110,13 +144,7 @@ fn test_single_fixture(expected: &ExpectedFixture) {
     );
 
     if expected.scheme == SchemeId::VllmDualKeyGumbelPhiloxV1 {
-        for alpha in [0.0, 0.1, 0.2, 0.5, 0.8, 1.0] {
-            assert!(
-                references.iter().any(|case| case["in"]["alpha"] == alpha),
-                "Missing alpha={alpha} in {}",
-                path.display()
-            );
-        }
+        assert_dual_key_cases(&path, references);
     }
 
     for r in references {

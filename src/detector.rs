@@ -13,6 +13,9 @@ pub struct Detection {
     /// token's two scores by `1 - alpha` and `alpha` before summing.
     pub score: f64,
     /// Upper-tail probability of this score under the unwatermarked model.
+    /// For dual-key Gumbel with unequal, nonzero weights, vLLM approximates
+    /// the score distribution with a Gamma distribution of the same mean
+    /// and variance. Crustmark uses the same approximation.
     pub p_value: f64,
     /// Whether `p_value` is at or below the configured threshold.
     pub is_watermarked: bool,
