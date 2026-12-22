@@ -19,6 +19,7 @@ pub struct Detection {
 }
 
 /// Invalid detector settings.
+#[non_exhaustive]
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum ConfigError {
     /// Context width was zero.
@@ -33,6 +34,7 @@ pub enum ConfigError {
 }
 
 /// Failure to resolve or validate a detector profile.
+#[non_exhaustive]
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum BuildError {
     /// The profile has no supported scheme.

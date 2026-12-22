@@ -1,12 +1,14 @@
 use std::str::FromStr;
 
 /// Inference engine and release that produced the text.
+#[non_exhaustive]
 pub enum ProviderRelease {
     /// A vLLM release.
     Vllm(VllmRelease),
 }
 
 /// vLLM releases supported by the profile registry.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 pub enum VllmRelease {
     #[strum(serialize = "0.30.0")]
@@ -30,6 +32,7 @@ pub enum VllmRelease {
 }
 
 /// Provider-specific watermarking algorithm.
+#[non_exhaustive]
 pub enum WatermarkingAlgorithm {
     /// A vLLM watermarking algorithm.
     Vllm(VllmAlgorithm),
@@ -48,6 +51,7 @@ pub enum WatermarkingAlgorithm {
 /// assert!("dual_key_gumbel".parse::<VllmAlgorithm>().is_err());
 /// assert_eq!("gumbel".parse(), Ok(VllmAlgorithm::Gumbel));
 /// ```
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, strum::Display)]
 pub enum VllmAlgorithm {
     #[strum(serialize = "gumbel")]
@@ -84,12 +88,14 @@ impl TryFrom<&str> for VllmAlgorithm {
 }
 
 /// Provider-specific pseudorandom function (PRF).
+#[non_exhaustive]
 pub enum Prf {
     /// A vLLM PRF.
     Vllm(VllmPrf),
 }
 
 /// vLLM PRFs supported by the registry.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 pub enum VllmPrf {
     #[strum(serialize = "philox")]
@@ -98,6 +104,7 @@ pub enum VllmPrf {
 }
 
 /// Algorithm semantics shared by compatible provider releases.
+#[non_exhaustive]
 #[derive(Debug, PartialEq, Eq)]
 pub enum SchemeId {
     /// vLLM Gumbel-max with the Philox PRF, as verified for supported releases.
@@ -128,6 +135,7 @@ pub struct Profile {
 }
 
 /// Error when a profile has no supported algorithm mapping.
+#[non_exhaustive]
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
     /// The provider, release, algorithm, and PRF combination is unsupported.

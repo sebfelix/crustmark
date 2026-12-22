@@ -27,6 +27,7 @@ impl TokenizerSpec {
 }
 
 /// Failure to build a text detector from a profile and tokenizer spec.
+#[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum TextBuildError {
     /// The watermark detector could not be built from the profile.
