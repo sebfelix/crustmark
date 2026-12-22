@@ -213,6 +213,7 @@ impl WatermarkDetector {
     /// SGLang requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
+    /// SynthID-Text requires a tournament `depth` in `1..=32`.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
             Profile::Vllm(profile) => Self::from_vllm_profile(profile),
@@ -370,7 +371,7 @@ impl WatermarkDetector {
     /// With an empty prompt, scoring starts after a full context window.
     /// SGLang scores each distinct context once, up to `max_contexts`.
     ///
-    /// Both vLLM schemes ignore the prompt and return the same result as
+    /// All vLLM schemes ignore the prompt and return the same result as
     /// [`Self::detect`]. If no tokens are scored, the p-value is 1.
     ///
     /// # Examples
