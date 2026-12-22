@@ -2,8 +2,8 @@ use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
 use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
-use crate::{Profile, ResolveError, SchemeId, philox::philox_word, resolve};
-use crate::{VllmAlgorithm, WatermarkingAlgorithm};
+use crate::{Profile, ResolveError, SchemeId, philox::philox_word};
+use crate::{VllmAlgorithm, VllmProfile};
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -137,18 +137,22 @@ impl WatermarkDetector {
     /// be positive and the threshold strictly between zero and one.
     /// Dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
-        let kind = match resolve(profile)? {
+        match profile {
+            Profile::Vllm(profile) => Self::from_vllm_profile(profile),
+        }
+    }
+
+    fn from_vllm_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
+        let kind = match profile.resolve()? {
             SchemeId::VllmGumbelPhiloxV1 => DetectorKind::Gumbel { key: profile.key },
             SchemeId::VllmDualKeyGumbelPhiloxV1 => {
-                let WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha }) =
-                    &profile.algorithm
-                else {
+                let VllmAlgorithm::DualKeyGumbel { alpha } = profile.algorithm else {
                     return Err(ResolveError::UnsupportedProfile.into());
                 };
                 DetectorKind::DualKeyGumbel {
                     key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, profile.key),
                     key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, profile.key),
-                    alpha: *alpha,
+                    alpha,
                 }
             }
         };
@@ -209,13 +213,13 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Prf, ProviderRelease, VllmPrf, VllmRelease};
+    use crate::{VllmPrf, VllmProfile, VllmRelease};
 
-    fn dual_key_profile(alpha: f64) -> Profile {
-        Profile {
-            release: ProviderRelease::Vllm(VllmRelease::V0_35_0),
-            algorithm: WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha }),
-            prf: Prf::Vllm(VllmPrf::Philox),
+    fn dual_key_profile(alpha: f64) -> VllmProfile {
+        VllmProfile {
+            release: VllmRelease::V0_35_0,
+            algorithm: VllmAlgorithm::DualKeyGumbel { alpha },
+            prf: VllmPrf::Philox,
             key: 42,
             context_width: 2,
             deduplicate_contexts: true,
@@ -234,7 +238,8 @@ mod tests {
             (0.8, 3.8786595512664923, 0.703649640535757),
             (1.0, 3.6510615232720713, 0.6966479006609824),
         ] {
-            let detector = WatermarkDetector::from_profile(&dual_key_profile(alpha)).unwrap();
+            let detector =
+                WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))).unwrap();
             let result = detector.detect(&[7, 11, 13, 7, 11, 17]);
             assert_eq!(result.num_scored_tokens, 5, "alpha={alpha}");
             assert!(
@@ -253,11 +258,11 @@ mod tests {
     fn dual_key_scales_score_for_fractional_gamma_shape() {
         // vLLM 0.35.0 long_repeated_all_scored_alpha_0.8. Omitting the score
         // scaling changes the decision at the 0.01 threshold.
-        let profile = Profile {
+        let profile = Profile::Vllm(VllmProfile {
             context_width: 4,
             deduplicate_contexts: false,
             ..dual_key_profile(0.8)
-        };
+        });
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
         let result = detector.detect(&[7, 11, 13, 17, 19, 23, 29, 31].repeat(10));
         let score = 112.06080745374041;
@@ -273,7 +278,7 @@ mod tests {
         for alpha in [-0.1, 1.1, f64::NAN, f64::NEG_INFINITY, f64::INFINITY] {
             assert!(
                 matches!(
-                    WatermarkDetector::from_profile(&dual_key_profile(alpha)),
+                    WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))),
                     Err(BuildError::Config(ConfigError::InvalidAlpha))
                 ),
                 "alpha={alpha}"
