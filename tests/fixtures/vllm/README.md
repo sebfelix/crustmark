@@ -40,5 +40,6 @@ python tests/reference_generators/vllm/generate_dual_key.py tests/fixtures/vllm/
 ```
 
 The generator checks the original Gumbel results before writing the sibling
-`dual_key_gumbel.json`. The Rust inventory test checks these files and alpha
-coverage. Rust detection parity is still pending.
+`dual_key_gumbel.json`. The Rust integration tests check alpha coverage and compare
+each detection with the recorded outputs using the tolerances in the
+[compatibility matrix](../../../docs/compatibility.md).
