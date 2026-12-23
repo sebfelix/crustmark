@@ -82,6 +82,7 @@ mod tests {
                 max_contexts: 4096,
                 threshold: 0.01,
             };
+            assert_eq!(Profile::Sglang(profile).commit(), release.commit());
             assert_eq!(
                 resolve(&Profile::Sglang(profile)),
                 Ok(SchemeId::Sglang(SglangSchemeId::GumbelMurmurHash3V1)),
@@ -113,6 +114,10 @@ mod tests {
             deduplicate_contexts: true,
             threshold: 0.01,
         };
+        assert_eq!(
+            Profile::Vllm(valid_vllm_gumbel_v1).commit(),
+            valid_vllm_gumbel_v1.release.commit()
+        );
         assert_eq!(
             resolve(&Profile::Vllm(valid_vllm_gumbel_v1)),
             Ok(SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1))

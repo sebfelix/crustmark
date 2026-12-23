@@ -137,3 +137,29 @@ impl SglangProfile {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::SglangAlgorithm;
+
+    #[test]
+    fn gumbel_parses_by_name() {
+        assert_eq!(
+            "gumbel".parse::<SglangAlgorithm>(),
+            Ok(SglangAlgorithm::Gumbel)
+        );
+        assert_eq!(
+            SglangAlgorithm::try_from("gumbel"),
+            Ok(SglangAlgorithm::Gumbel)
+        );
+    }
+
+    #[test]
+    fn parsing_rejects_missing_parameters_and_unknown_algorithms() {
+        for name in ["dual_key_gumbel", "unknown", ""] {
+            let expected = Err(strum::ParseError::VariantNotFound);
+            assert_eq!(name.parse::<SglangAlgorithm>(), expected, "{name:?}");
+            assert_eq!(SglangAlgorithm::try_from(name), expected, "{name:?}");
+        }
+    }
+}
