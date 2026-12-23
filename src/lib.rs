@@ -44,7 +44,8 @@ mod statistics;
 mod text;
 
 pub use profiles::{
-    Profile, ResolveError, SchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, resolve,
+    Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
+    SglangSchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId, resolve,
 };
 
 pub use text::{TextBuildError, TextDetector, TokenizerSpec};

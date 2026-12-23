@@ -1,5 +1,6 @@
 use crustmark::{
-    Profile, SchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector, resolve,
+    Profile, SchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId,
+    WatermarkDetector, resolve,
 };
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ impl ExpectedFixture {
             release,
             algorithm: "gumbel",
             prf: VllmPrf::Philox,
-            scheme: SchemeId::VllmGumbelPhiloxV1,
+            scheme: SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1),
         }
     }
 
@@ -30,7 +31,7 @@ impl ExpectedFixture {
             release,
             algorithm: "dual_key_gumbel",
             prf: VllmPrf::Philox,
-            scheme: SchemeId::VllmDualKeyGumbelPhiloxV1,
+            scheme: SchemeId::Vllm(VllmSchemeId::DualKeyGumbelPhiloxV1),
         }
     }
 
@@ -142,7 +143,7 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         path.display()
     );
 
-    if expected.scheme == SchemeId::VllmDualKeyGumbelPhiloxV1 {
+    if expected.scheme == SchemeId::Vllm(VllmSchemeId::DualKeyGumbelPhiloxV1) {
         assert_dual_key_cases(&path, references);
     }
 

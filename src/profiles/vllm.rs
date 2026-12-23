@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use super::{ResolveError, SchemeId};
+use super::ResolveError;
 
 /// vLLM releases supported by the profile registry.
 #[non_exhaustive]
@@ -98,6 +98,16 @@ pub enum VllmPrf {
     Philox,
 }
 
+/// vLLM watermarking schemes supported by Crustmark.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VllmSchemeId {
+    /// Gumbel-max with the Philox PRF.
+    GumbelPhiloxV1,
+    /// Dual-key Gumbel-max with the Philox PRF.
+    DualKeyGumbelPhiloxV1,
+}
+
 /// Settings needed to match a vLLM watermarking deployment.
 ///
 /// The release, algorithm, PRF, key, and context settings must match generation.
@@ -122,7 +132,7 @@ pub struct VllmProfile {
 
 impl VllmProfile {
     /// Select the vLLM scheme for this release, algorithm, and PRF.
-    pub(crate) fn resolve(&self) -> Result<SchemeId, ResolveError> {
+    pub(crate) fn resolve(&self) -> Result<VllmSchemeId, ResolveError> {
         match self.release {
             VllmRelease::V0_30_0
             | VllmRelease::V0_31_0
@@ -130,9 +140,9 @@ impl VllmProfile {
             | VllmRelease::V0_33_0
             | VllmRelease::V0_34_0
             | VllmRelease::V0_35_0 => match (self.algorithm, self.prf) {
-                (VllmAlgorithm::Gumbel, VllmPrf::Philox) => Ok(SchemeId::VllmGumbelPhiloxV1),
+                (VllmAlgorithm::Gumbel, VllmPrf::Philox) => Ok(VllmSchemeId::GumbelPhiloxV1),
                 (VllmAlgorithm::DualKeyGumbel { .. }, VllmPrf::Philox) => {
-                    Ok(SchemeId::VllmDualKeyGumbelPhiloxV1)
+                    Ok(VllmSchemeId::DualKeyGumbelPhiloxV1)
                 }
             },
         }
@@ -180,7 +190,7 @@ mod tests {
                 };
                 assert_eq!(
                     profile.resolve(),
-                    Ok(SchemeId::VllmDualKeyGumbelPhiloxV1),
+                    Ok(VllmSchemeId::DualKeyGumbelPhiloxV1),
                     "vLLM {release}, alpha={alpha}"
                 );
             }
