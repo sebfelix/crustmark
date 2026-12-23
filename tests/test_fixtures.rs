@@ -188,6 +188,12 @@ fn test_single_fixture(expected: &ExpectedFixture) {
             .map(|v| u32::try_from(v.as_u64().unwrap()).unwrap())
             .collect::<Vec<u32>>();
         let res = d.detect(&token_ids);
+        // Both vLLM schemes use their own padding regardless of the prompt.
+        let prompted = d.detect_with_prompt(&token_ids, &[17, 23, 42]);
+        assert_eq!(prompted.num_scored_tokens, res.num_scored_tokens, "{case}");
+        assert_eq!(prompted.score, res.score, "{case}");
+        assert_eq!(prompted.p_value, res.p_value, "{case}");
+        assert_eq!(prompted.is_watermarked, res.is_watermarked, "{case}");
 
         let output = r["out"].as_object().unwrap();
         assert_eq!(

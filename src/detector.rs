@@ -176,6 +176,7 @@ impl WatermarkDetector {
     /// Returns [`BuildError::Resolve`] for an unsupported scheme or
     /// [`BuildError::Config`] for invalid settings. The context width must
     /// be positive and the threshold strictly between zero and one.
+    /// SGLang requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
     /// Dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
@@ -226,7 +227,7 @@ impl WatermarkDetector {
         Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
-    fn collect_scores(&self, token_ids: &[u32]) -> (usize, f64) {
+    fn collect_scores(&self, token_ids: &[u32], prompt_token_ids: &[u32]) -> (usize, f64) {
         match &self.kind {
             DetectorKind::Vllm { algorithm, context } => {
                 let tokens = context.prepare_inputs(token_ids);
@@ -252,7 +253,8 @@ impl WatermarkDetector {
                 }
             }
             DetectorKind::Sglang { algorithm, context } => {
-                let windows = context.windows(token_ids);
+                let (tokens, prompt_len) = context.prepare_inputs(token_ids, prompt_token_ids);
+                let windows = context.windows(&tokens, prompt_len);
 
                 match algorithm {
                     // SGLang Aaronson Gumbel
@@ -266,11 +268,52 @@ impl WatermarkDetector {
         }
     }
 
-    /// Score token IDs and compare their p-value with the profile threshold.
+    /// Score completion tokens without a prompt.
+    ///
+    /// Equivalent to [`Self::detect_with_prompt`] with an empty prompt. SGLang
+    /// uses the first `context_window` tokens as context only. vLLM pads
+    /// missing context with `-1` and can score the first token.
     ///
     /// An empty input has a p-value of 1 and is not watermarked.
     pub fn detect(&self, token_ids: &[u32]) -> Detection {
-        let (num_scored_tokens, score) = self.collect_scores(token_ids);
+        self.detect_with_prompt(token_ids, &[])
+    }
+
+    /// Score completion tokens using the original prompt as initial context.
+    ///
+    /// Pass the completion and prompt separately. Prompt tokens are never scored.
+    /// SGLang keeps up to `context_window` tokens from the end of the prompt.
+    /// Even a single prompt token lets it score the first completion token.
+    /// With an empty prompt, scoring starts after a full context window.
+    /// SGLang scores each distinct context once, up to `max_contexts`.
+    ///
+    /// Both vLLM schemes ignore the prompt and return the same result as
+    /// [`Self::detect`]. If no tokens are scored, the p-value is 1.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crustmark::{
+    ///     Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, WatermarkDetector,
+    /// };
+    ///
+    /// let detector = WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
+    ///     release: SglangRelease::V1_0_1,
+    ///     algorithm: SglangAlgorithm::Gumbel,
+    ///     prf: SglangPrf::MurmurHash3,
+    ///     key: 42,
+    ///     context_window: 2,
+    ///     max_contexts: 4096,
+    ///     threshold: 0.01,
+    /// })).unwrap();
+    ///
+    /// let completion = [7, 11, 13, 7, 11, 17];
+    /// assert_eq!(detector.detect(&completion).num_scored_tokens, 3);
+    /// let result = detector.detect_with_prompt(&completion, &[8]);
+    /// assert_eq!(result.num_scored_tokens, 5);
+    /// ```
+    pub fn detect_with_prompt(&self, token_ids: &[u32], prompt_token_ids: &[u32]) -> Detection {
+        let (num_scored_tokens, score) = self.collect_scores(token_ids, prompt_token_ids);
         let p_value = self.kind.p_value(score, num_scored_tokens);
         Detection {
             num_scored_tokens,
@@ -401,10 +444,10 @@ mod tests {
     #[test]
     fn test_collect_scores() {
         let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
-        let output = detector.collect_scores(&[7, 11, 13, 7, 11, 17]);
+        let output = detector.collect_scores(&[7, 11, 13, 7, 11, 17], &[]);
         assert_eq!(output, (5, 3.6035536941461612));
 
-        let empty_output = detector.collect_scores(&[]);
+        let empty_output = detector.collect_scores(&[], &[]);
         assert_eq!(empty_output, (0, 0.0));
     }
 
