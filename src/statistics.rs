@@ -28,6 +28,17 @@ pub(crate) fn gamma_survival(score: f64, shape: f64) -> f64 {
     spec_math::cephes64::igamc(shape, score)
 }
 
+/// Upper-tail probability P(X >= successes) for X ~ Binomial(trials, 1/2).
+pub(crate) fn binomial_survival(successes: usize, trials: usize) -> f64 {
+    if successes == 0 {
+        return 1.0;
+    }
+    if successes > trials {
+        return 0.0;
+    }
+    spec_math::cephes64::bdtrc((successes - 1) as f64, trials as isize, 0.5)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,5 +49,14 @@ mod tests {
         assert_eq!(gamma_survival_integer_shape(-0.1, 5), 1.0);
         let p_value = gamma_survival_integer_shape(3.6035536941461612, 5);
         assert!((p_value - 0.7057587701966649).abs() < 1e-14);
+    }
+
+    #[test]
+    fn binomial_survival_handles_boundaries() {
+        assert_eq!(binomial_survival(0, 0), 1.0);
+        assert_eq!(binomial_survival(6, 5), 0.0);
+        assert_eq!(binomial_survival(0, 5), 1.0);
+        assert!((binomial_survival(3, 3) - 0.125).abs() < 1e-14);
+        assert!((binomial_survival(2, 3) - 0.5).abs() < 1e-14);
     }
 }

@@ -1,9 +1,9 @@
 use crate::context::{SglangContextPolicy, VllmContextPolicy};
 use crate::key_derivation::{
-    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
+    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, SYNTHID_TEXT_DOMAIN, derive_domain_key,
 };
 use crate::murmur3::{murmur3_words, position_coin, watermark_hash};
-use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
+use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
 use crate::{Profile, ResolveError, philox::philox_word};
 use crate::{
     SglangAlgorithm, SglangProfile, SglangSchemeId, VllmAlgorithm, VllmProfile, VllmSchemeId,
@@ -47,6 +47,9 @@ pub enum ConfigError {
     /// Mixing probability was not strictly in the interval (0,1).
     #[error("Mixing probability must be strictly between 0 and 1.")]
     InvalidMixingProbability,
+    /// SynthID-Text depth was outside 1–32.
+    #[error("SynthID-Text depth must be between 1 and 32.")]
+    InvalidDepth,
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -75,6 +78,7 @@ enum DetectorKind {
 enum VllmDetectorKind {
     Gumbel { key: u64 },
     DualKeyGumbel { key_a: u64, key_b: u64, alpha: f64 },
+    SynthidText { key: u64, depth: u8 },
 }
 
 enum SglangDetectorKind {
@@ -98,6 +102,10 @@ impl DetectorKind {
                     && !(0.0..=1.0).contains(alpha)
                 {
                     return Err(ConfigError::InvalidAlpha);
+                } else if let VllmDetectorKind::SynthidText { depth, .. } = algorithm
+                    && !(1..=32).contains(depth)
+                {
+                    return Err(ConfigError::InvalidDepth);
                 }
             }
             Self::Sglang { algorithm, context } => {
@@ -121,6 +129,12 @@ impl DetectorKind {
         // 2^24 + 1 = 16_777_217
         let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
         -f64::from(-philox_uniform).ln_1p()
+    }
+
+    fn vllm_synthid_score(key: u64, depth: u8, context: &[i64], token_id: u32) -> f64 {
+        let word = philox_word(key, context, token_id);
+        let layer_bits = word & (u32::MAX >> (32 - depth));
+        f64::from(layer_bits.count_ones())
     }
 
     fn sglang_gumbel_score(key: u64, context_hash: u32, token_id: u32) -> f64 {
@@ -150,6 +164,10 @@ impl DetectorKind {
                     gamma_survival(scaled_score, shape)
                 }
             }
+            Self::Vllm {
+                algorithm: VllmDetectorKind::SynthidText { depth, .. },
+                ..
+            } => binomial_survival(score as usize, num_scored_tokens * usize::from(*depth)),
         }
     }
 }
@@ -195,6 +213,7 @@ impl WatermarkDetector {
     /// SGLang requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
+    /// SynthID-Text requires a tournament `depth` in `1..=32`.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
             Profile::Vllm(profile) => Self::from_vllm_profile(profile),
@@ -213,6 +232,15 @@ impl WatermarkDetector {
                     key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, profile.key),
                     key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, profile.key),
                     alpha,
+                }
+            }
+            VllmSchemeId::SynthidTextPhiloxV1 => {
+                let VllmAlgorithm::SynthidText { depth } = profile.algorithm else {
+                    return Err(ResolveError::UnsupportedProfile.into());
+                };
+                VllmDetectorKind::SynthidText {
+                    key: derive_domain_key(SYNTHID_TEXT_DOMAIN, profile.key),
+                    depth,
                 }
             }
         };
@@ -281,6 +309,12 @@ impl WatermarkDetector {
                         let s_b = DetectorKind::vllm_gumbel_score(*key_b, context, token as u32);
                         (1.0 - alpha) * s_a + alpha * s_b
                     }),
+                    // vLLM SynthID-text
+                    VllmDetectorKind::SynthidText { key, depth } => {
+                        accumulate_scores(windows, |context, token| {
+                            DetectorKind::vllm_synthid_score(*key, *depth, context, token as u32)
+                        })
+                    }
                 }
             }
             DetectorKind::Sglang { algorithm, context } => {
@@ -337,7 +371,7 @@ impl WatermarkDetector {
     /// With an empty prompt, scoring starts after a full context window.
     /// SGLang scores each distinct context once, up to `max_contexts`.
     ///
-    /// Both vLLM schemes ignore the prompt and return the same result as
+    /// All vLLM schemes ignore the prompt and return the same result as
     /// [`Self::detect`]. If no tokens are scored, the p-value is 1.
     ///
     /// # Examples

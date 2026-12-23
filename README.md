@@ -7,6 +7,10 @@ Crustmark detects watermarks in token IDs or text from two inference engines.
 | vLLM | 0.30.0–0.35.0 | Gumbel-max and dual-key Gumbel-max | Philox |
 | SGLang | 0.5.22, 0.5.23, 1.0.0, 1.0.1 | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
 
+Experimental [SynthID-Text support](#experimental-synthid-text-support) targets
+a pinned snapshot of [vLLM PR #70164](https://github.com/vllm-project/vllm/pull/70164)
+at commit `b5e5b3b`.
+
 See the [compatibility matrix](docs/compatibility.md) for verified releases and numerical tolerances.
 
 ## Detect a watermark in vLLM token IDs
@@ -45,7 +49,7 @@ Run `cargo run --example basic` for a [single-key example](examples/basic.rs).
 
 Pass the completion first and the original prompt separately. Even a short prompt lets
 SGLang score the first completion token. Without a prompt, the first `context_window`
-tokens provide context only. Both vLLM algorithms ignore prompt IDs.
+tokens provide context only. All vLLM algorithms ignore prompt IDs.
 
 This example reproduces the [SGLang 1.0.1 reference](tests/fixtures/sglang/1.0.1/gumbel.json)
 for `short_prompt` and compares it with the same completion without a prompt.
@@ -115,6 +119,14 @@ The [text example](examples/tokenize.rs) loads a pinned Hugging Face tokenizer w
 `TextDetector::from_spec`. It accepts the same `Profile` as the token detector.
 When the original token IDs are available, use them directly. Re-encoding visible
 text can omit a terminal token or change token boundaries.
+
+## Experimental SynthID-Text support
+
+Use `VllmRelease::Pr70164B5e5b3b` with `VllmAlgorithm::SynthidText { depth: 30 }`.
+Match the server's tournament depth. The snapshot defaults to 30 and accepts
+values from 1 through 32. The detector uses vLLM's domain-separated Philox key
+and a binomial test. It is incompatible with the Hugging Face and Google
+SynthID hash variants.
 
 ## License
 

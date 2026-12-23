@@ -11,7 +11,7 @@ use a relative tolerance of `1e-12` unless specified below.
 ## vLLM
 
 The [vLLM tests](../tests/test_fixtures.rs) compare the detector output with the
-recorded token count, score, p-value and decision. Both algorithms ignore prompt IDs.
+recorded token count, score, p-value and decision. Both Gumbel variants ignore prompt IDs.
 
 For `dual_key_gumbel` with `alpha` outside the set {0, 0.5, 1}, vLLM uses PyTorch’s `gammaincc` and Crustmark uses `spec_math::cephes64::igamc`. On the recorded inputs the largest relative p-value difference was about `1.08e-9`. The test allows `2e-9` for these p-values only. A deployment threshold extremely close to a p-value may lead to different decisions.
 
@@ -32,6 +32,17 @@ For each algorithm, all six releases agree on the recorded inputs and share a sc
 | 0.33.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4ba787e`](https://github.com/vllm-project/vllm/commit/4ba787ec9959e566d3b587a796dff07673324da5) | [60 cases](../tests/fixtures/vllm/0.33.0/dual_key_gumbel.json) | Verified |
 | 0.34.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`62d4bc3`](https://github.com/vllm-project/vllm/commit/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca) | [60 cases](../tests/fixtures/vllm/0.34.0/dual_key_gumbel.json) | Verified |
 | 0.35.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4cc0dd4`](https://github.com/vllm-project/vllm/commit/4cc0dd4cb95e7cbe783e2532778520cfda95b914) | [60 cases](../tests/fixtures/vllm/0.35.0/dual_key_gumbel.json) | Verified |
+
+### Experimental SynthID-Text
+
+| Source | Algorithm | PRF | Scheme ID | Reference | Status |
+| --- | --- | --- | --- | --- | --- |
+| [PR #70164](https://github.com/vllm-project/vllm/pull/70164) at [`b5e5b3b`](https://github.com/vllm-project/vllm/pull/70164/commits/b5e5b3bde122d857a444c9841206c96e9bbc8a51) | `synthid_text` | `philox` | `VllmSchemeId::SynthidTextPhiloxV1` | [Pinned golden case](../tests/synthid_reference.rs) | Verified for this snapshot only |
+
+The reference test requires an exact match for the token count, score and detection decision, and a relative tolerance of `1e-10` for the p-value.
+vLLM derives a Philox key from SHA-256 of `b"synthid_text"` followed by the configured key as eight big-endian bytes.
+The detector counts the set bits among the low `depth` bits of each Philox word and calculates the upper tail of a binomial distribution with `depth × scored tokens` trials.
+Release compatibility must be checked against the merged code and the first released version before adding it to the stable matrix.
 
 ## SGLang
 
