@@ -75,12 +75,38 @@ impl TextDetector {
         Ok(Self::new(wm_detector, tokenizer))
     }
 
-    /// Tokenize text and detect its watermark.
+    /// Detect a watermark in completion text without a prompt.
+    ///
+    /// For SGLang, use [`Self::detect_text_with_prompt`] when the prompt is available
+    /// so that scoring can start with the first completion token.
     ///
     /// No special tokens are added. Returns a tokenizer error if encoding fails.
     pub fn detect_text(&self, text: &str) -> tokenizers::Result<Detection> {
         let token_ids = self.token_ids(text)?;
         Ok(self.wm_detector.detect(&token_ids))
+    }
+
+    /// Detect a watermark in completion `text` using `prompt` as initial context.
+    ///
+    /// The two strings are tokenized separately without adding special tokens.
+    /// SGLang uses the prompt tokens as context only. vLLM ignores them during
+    /// scoring. See [`WatermarkDetector::detect_with_prompt`] for details.
+    ///
+    /// Token boundaries can change when re-encoding text. If you have the original
+    /// token IDs from generation, pass them to [`WatermarkDetector::detect_with_prompt`]
+    /// to preserve the exact context.
+    ///
+    /// # Errors
+    ///
+    /// Returns a tokenizer error if encoding either string fails.
+    pub fn detect_text_with_prompt(
+        &self,
+        text: &str,
+        prompt: &str,
+    ) -> tokenizers::Result<Detection> {
+        let token_ids = self.token_ids(text)?;
+        let prompt_ids = self.token_ids(prompt)?;
+        Ok(self.wm_detector.detect_with_prompt(&token_ids, &prompt_ids))
     }
 
     /// Encode text as content token IDs without adding special tokens.
