@@ -16,6 +16,15 @@ fn assert_relative(actual: f64, expected: f64, tolerance: f64, label: &str) {
 
 #[test]
 fn gumbel_matches_sglang_detect_tokens() {
+    check_fixtures("gumbel", 16);
+}
+
+#[test]
+fn dual_key_gumbel_matches_sglang_detect_tokens() {
+    check_fixtures("dual_key_gumbel", 20);
+}
+
+fn check_fixtures(algorithm: &str, count: usize) {
     for release in [
         SglangRelease::V0_5_22,
         SglangRelease::V0_5_23,
@@ -23,30 +32,41 @@ fn gumbel_matches_sglang_detect_tokens() {
         SglangRelease::V1_0_1,
     ] {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("tests/fixtures/sglang/{release}/gumbel.json"));
+            .join(format!("tests/fixtures/sglang/{release}/{algorithm}.json"));
         let fixture: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!(fixture["engine"], "sglang");
         assert_eq!(fixture["version"], release.to_string());
         assert_eq!(fixture["commit"], release.commit());
-        assert_eq!(fixture["algorithm"], "gumbel");
+        assert_eq!(fixture["algorithm"], algorithm);
         let references = fixture["references"].as_array().unwrap();
-        assert_eq!(references.len(), 16);
+        assert_eq!(references.len(), count);
         for reference in references {
-            check_case(release, reference);
+            check_case(release, algorithm, reference);
         }
     }
 }
 
-fn check_case(release: SglangRelease, reference: &Value) {
+fn parse_key(value: &Value) -> u64 {
+    u64::from_str_radix(value.as_str().unwrap().trim_start_matches("0x"), 16).unwrap()
+}
+
+fn check_case(release: SglangRelease, algorithm: &str, reference: &Value) {
     let name = reference["name"].as_str().unwrap();
-    let case = format!("SGLang {release} {name}");
+    let case = format!("SGLang {release} {algorithm} {name}");
     let input = &reference["in"];
-    let key = input["key"].as_str().unwrap().trim_start_matches("0x");
+    let algorithm = match algorithm {
+        "gumbel" => SglangAlgorithm::Gumbel,
+        "dual_key_gumbel" => SglangAlgorithm::DualKeyGumbel {
+            key_b: parse_key(&input["key_b"]),
+            mixing_probability: input["mixing_probability"].as_f64().unwrap(),
+        },
+        _ => panic!("Unknown algorithm in {case}"),
+    };
     let detector = WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
         release,
-        algorithm: SglangAlgorithm::Gumbel,
+        algorithm,
         prf: SglangPrf::MurmurHash3,
-        key: u64::from_str_radix(key, 16).unwrap(),
+        key: parse_key(&input["key"]),
         context_window: serde_json::from_value(input["context_window"].clone()).unwrap(),
         max_contexts: serde_json::from_value(input["max_contexts"].clone()).unwrap(),
         threshold: THRESHOLD,
@@ -69,7 +89,7 @@ fn check_case(release: SglangRelease, reference: &Value) {
     );
     let p = expected["p_value"].as_f64().unwrap();
     // At 4096 contexts the integer gamma recurrence and SGLang's lgamma
-    // calculation differ by about 4.7e-12 relative to the reference.
+    // calculation accumulate different rounding errors.
     let tolerance = if name == "default_limit" {
         1e-11
     } else {

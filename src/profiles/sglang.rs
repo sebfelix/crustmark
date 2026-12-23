@@ -37,6 +37,7 @@ impl SglangRelease {
 /// ```
 /// use crustmark::SglangAlgorithm;
 ///
+/// assert!("dual_key_gumbel".parse::<SglangAlgorithm>().is_err());
 /// assert_eq!("gumbel".parse(), Ok(SglangAlgorithm::Gumbel));
 /// assert_eq!(SglangAlgorithm::try_from("gumbel"), Ok(SglangAlgorithm::Gumbel));
 /// assert_eq!(SglangAlgorithm::Gumbel.to_string(), "gumbel");
@@ -49,7 +50,13 @@ pub enum SglangAlgorithm {
     Gumbel,
 
     #[strum(serialize = "dual_key_gumbel")]
-    DualKeyGumbel { key_b: u64, mixing_probability: f64 },
+    /// Dual-key Aaronson-Gumbel selects one key per distinct context.
+    DualKeyGumbel {
+        /// Second key. [`SglangProfile::key`] supplies key A.
+        key_b: u64,
+        /// Probability of selecting key A, strictly between zero and one.
+        mixing_probability: f64,
+    },
 }
 
 impl FromStr for SglangAlgorithm {

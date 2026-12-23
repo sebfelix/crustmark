@@ -193,7 +193,8 @@ impl WatermarkDetector {
     /// [`BuildError::Config`] for invalid settings. The context width must
     /// be positive and the threshold strictly between zero and one.
     /// SGLang requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
-    /// Dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
+    /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
+    /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
             Profile::Vllm(profile) => Self::from_vllm_profile(profile),
@@ -376,7 +377,62 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{VllmPrf, VllmProfile, VllmRelease};
+    use crate::{SglangPrf, SglangRelease, VllmPrf, VllmProfile, VllmRelease};
+
+    fn sglang_dual_detector(mixing_probability: f64) -> Result<WatermarkDetector, BuildError> {
+        WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
+            release: SglangRelease::V1_0_1,
+            algorithm: SglangAlgorithm::DualKeyGumbel {
+                key_b: 0x8000_0000_0000_002B,
+                mixing_probability,
+            },
+            prf: SglangPrf::MurmurHash3,
+            key: 42,
+            context_window: 2,
+            max_contexts: 4096,
+            threshold: 0.01,
+        }))
+    }
+
+    #[test]
+    fn sglang_mixing_probability_requires_open_unit_interval() {
+        for p in [
+            f64::NEG_INFINITY,
+            -0.1,
+            0.0,
+            1.0,
+            1.1,
+            f64::INFINITY,
+            f64::NAN,
+        ] {
+            assert!(
+                matches!(
+                    sglang_dual_detector(p),
+                    Err(BuildError::Config(ConfigError::InvalidMixingProbability))
+                ),
+                "p={p}"
+            );
+        }
+        for p in [f64::EPSILON, 0.5, 1.0 - f64::EPSILON] {
+            assert!(sglang_dual_detector(p).is_ok(), "p={p}");
+        }
+    }
+
+    #[test]
+    fn sglang_selects_key_b_at_the_exact_coin_threshold() {
+        // Upstream position_coin for prompt [7, 11] and the keys above.
+        let coin = f64::from(0xF001_DBB7_u32);
+        let score = |threshold: f64| {
+            sglang_dual_detector(threshold / 2_f64.powi(32))
+                .unwrap()
+                .detect_with_prompt(&[13], &[7, 11])
+                .score
+        };
+        let key_score = |key| DetectorKind::sglang_gumbel_score(key, 0x27ED_2B40, 13);
+        assert_eq!(score(coin), key_score(0x8000_0000_0000_002B));
+        assert_eq!(score(coin + 0.75), key_score(0x8000_0000_0000_002B));
+        assert_eq!(score(coin + 1.0), key_score(42));
+    }
 
     fn dual_key_profile(alpha: f64) -> VllmProfile {
         VllmProfile {
