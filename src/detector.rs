@@ -161,13 +161,12 @@ impl WatermarkDetector {
 
     fn collect_scores(&self, token_ids: &[u32]) -> (usize, f64) {
         let inputs = self.context_policy.prepare_inputs(token_ids);
-        let mut total_score = 0.0;
-        let len = inputs.len();
-        for (_, context, token_id) in inputs {
-            let score = self.kind.score_token(&context, token_id);
-            total_score += score;
-        }
-        (len, total_score)
+        inputs
+            .iter()
+            .fold((0, 0.0), |(count, total_score), (_, context, token_id)| {
+                let score = self.kind.score_token(context, token_id);
+                (count + 1, total_score + score)
+            })
     }
 
     /// Score token IDs and compare their p-value with the profile threshold.
