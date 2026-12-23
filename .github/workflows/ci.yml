@@ -67,6 +67,9 @@ jobs:
           key: ${{ matrix.name }}
       - run: cargo clippy --locked --all-targets ${{ matrix.flags }} -- -D warnings
       - run: cargo test --locked ${{ matrix.flags }}
+      - name: Compile benchmarks without running them
+        if: matrix.name == 'token-ids'
+        run: cargo bench --no-run --locked --no-default-features
       - run: cargo doc --locked --no-deps ${{ matrix.flags }}
         env:
           RUSTDOCFLAGS: "-D warnings"

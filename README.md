@@ -135,6 +135,37 @@ The [text example](examples/tokenize.rs) loads a pinned Hugging Face tokenizer w
 When the original token IDs are available, use them directly. Re-encoding visible
 text can omit a terminal token or change token boundaries.
 
+## Benchmarks
+
+Run all 28 [Criterion benchmarks](benches/detection.rs) from the repository root.
+The suite uses stored token IDs and requires no tokenizer or model download.
+
+```sh
+cargo bench --locked --no-default-features --bench detection
+```
+
+To run only the four Qwen cases, append `-- qwen` to the command.
+Open `target/criterion/report/index.html` to explore the results.
+
+| Scenario | Input tokens | Input sequence |
+| --- | --- | --- |
+| `unique` | 100, 1,000, 4,096 | Consecutive IDs starting at zero, with a distinct context at every position |
+| `repeated` | 100, 1,000, 4,096 | IDs 0 through 15 repeated cyclically to exercise context deduplication |
+| `qwen` | 400 | The unmarked essay from the [Qwen3-0.6B fixture](tests/text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json) |
+
+Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0 and
+SGLang 1.0.1. Criterion times one `WatermarkDetector::detect` call without a
+prompt. Detector construction, JSON parsing and input preparation happen
+outside the timed loop.
+
+Throughput counts all input tokens, including those skipped during scoring.
+Both engines use four-token contexts and score each distinct context once.
+For `repeated`, vLLM scores 20 positions including four with padding.
+SGLang uses the first four tokens as context only and scores 16 positions.
+
+CI compiles the benchmarks without running them. For performance comparisons,
+run both revisions on the same machine under similar load.
+
 ## License
 
 Crustmark is licensed under the [Mozilla Public License 2.0](LICENSE).
