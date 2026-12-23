@@ -1,5 +1,6 @@
 use crustmark::{
-    BuildError, ConfigError, Profile, TextBuildError, TextDetector, TokenizerSpec,
+    BuildError, ConfigError, Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
+    TextBuildError, TextDetector, TokenizerSpec,
     VllmAlgorithm::{self, Gumbel},
     VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
 };
@@ -31,6 +32,65 @@ fn text_detection_uses_content_tokens_without_added_special_tokens() {
     assert!(!result.is_watermarked);
 
     assert_eq!(detector.token_ids("hello world").unwrap(), [7, 11]);
+}
+
+fn assert_same_detection(actual: &crustmark::Detection, expected: &crustmark::Detection) {
+    assert_eq!(actual.num_scored_tokens, expected.num_scored_tokens);
+    assert_eq!(actual.score, expected.score);
+    assert_eq!(actual.p_value, expected.p_value);
+    assert_eq!(actual.is_watermarked, expected.is_watermarked);
+}
+
+#[test]
+fn sglang_tokenizes_prompt_and_completion_separately() {
+    let profile = Profile::Sglang(SglangProfile {
+        release: SglangRelease::V1_0_1,
+        algorithm: SglangAlgorithm::Gumbel,
+        prf: SglangPrf::MurmurHash3,
+        key: 42,
+        context_window: 2,
+        max_contexts: 4096,
+        threshold: 0.01,
+    });
+    let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
+    let text = TextDetector::from_profile(&profile, tokenizer).unwrap();
+    let tokens = WatermarkDetector::from_profile(&profile).unwrap();
+
+    // Neither sequence should include the tokenizer's automatic BOS token.
+    let prompted = text
+        .detect_text_with_prompt("hello world", "world")
+        .unwrap();
+    assert_eq!(prompted.num_scored_tokens, 2);
+    assert_same_detection(&prompted, &tokens.detect_with_prompt(&[7, 11], &[11]));
+
+    let unprompted = text.detect_text("hello world").unwrap();
+    assert_eq!(unprompted.num_scored_tokens, 0);
+    assert_same_detection(
+        &text.detect_text_with_prompt("hello world", "").unwrap(),
+        &unprompted,
+    );
+    assert_same_detection(
+        &text.detect_text_with_prompt("", "hello world").unwrap(),
+        &tokens.detect(&[]),
+    );
+}
+
+#[test]
+fn vllm_text_scoring_ignores_prompt() {
+    for algorithm in [Gumbel, VllmAlgorithm::DualKeyGumbel { alpha: 0.5 }] {
+        let profile = Profile::Vllm(VllmProfile {
+            algorithm,
+            ..profile(42, 2, 0.01)
+        });
+        let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
+        let detector = TextDetector::from_profile(&profile, tokenizer).unwrap();
+        assert_same_detection(
+            &detector
+                .detect_text_with_prompt("hello world", "world")
+                .unwrap(),
+            &detector.detect_text("hello world").unwrap(),
+        );
+    }
 }
 
 const GUMBEL_GENERATED: &str =
