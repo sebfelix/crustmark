@@ -6,6 +6,22 @@ use crustmark::{
     VllmRelease, WatermarkDetector,
 };
 
+const QWEN_FIXTURE: &str =
+    include_str!("../tests/text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json");
+
+fn qwen_token_ids() -> Vec<u32> {
+    let fixture: serde_json::Value = serde_json::from_str(QWEN_FIXTURE).unwrap();
+
+    let reference = fixture["references"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "generated_unmarked_essay")
+        .unwrap();
+
+    serde_json::from_value(reference["in"]["token_ids"].clone()).unwrap()
+}
+
 fn vllm_profile(algorithm: VllmAlgorithm) -> Profile {
     Profile::Vllm(VllmProfile {
         release: VllmRelease::V0_35_0,
@@ -47,6 +63,7 @@ fn bench_detection(c: &mut Criterion) {
         ),
     ];
     let mut group = c.benchmark_group("detection");
+    let qwen_tokens = qwen_token_ids();
 
     for (name, profile) in profiles {
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
@@ -65,6 +82,13 @@ fn bench_detection(c: &mut Criterion) {
                 );
             }
         }
+
+        group.throughput(Throughput::Elements(qwen_tokens.len() as u64));
+        group.bench_with_input(
+            BenchmarkId::new(format!("{name}/qwen"), qwen_tokens.len()),
+            &qwen_tokens,
+            |b, tokens| b.iter(|| detector.detect(black_box(tokens))),
+        );
     }
 
     group.finish();
