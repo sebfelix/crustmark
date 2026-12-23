@@ -2,7 +2,7 @@
 name = "crustmark"
 version = "0.2.0"
 edition = "2024"
-description = "Detect vLLM Gumbel-max and dual-key Gumbel-max watermarks in token IDs or text."
+description = "Detect Gumbel watermarks from vLLM and SGLang, including vLLM dual-key Gumbel-max, in token IDs or text."
 repository = "https://github.com/sebfelix/crustmark"
 readme = "README.md"
 license = "MPL-2.0"
