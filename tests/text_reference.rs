@@ -1,9 +1,16 @@
 use crustmark::{
-    BuildError, ConfigError, Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
-    TextBuildError, TextDetector, TokenizerSpec,
+    Profile,
     VllmAlgorithm::{self, Gumbel},
     VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
 };
+
+#[cfg(feature = "text")]
+use crustmark::{
+    BuildError, ConfigError, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, TextDetector,
+};
+
+#[cfg(feature = "hub")]
+use crustmark::{TextBuildError, TokenizerSpec};
 
 fn profile(key: u64, context_width: usize, threshold: f64) -> VllmProfile {
     VllmProfile {
@@ -17,6 +24,7 @@ fn profile(key: u64, context_width: usize, threshold: f64) -> VllmProfile {
     }
 }
 
+#[cfg(feature = "text")]
 #[test]
 fn text_detection_uses_content_tokens_without_added_special_tokens() {
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
@@ -34,6 +42,7 @@ fn text_detection_uses_content_tokens_without_added_special_tokens() {
     assert_eq!(detector.token_ids("hello world").unwrap(), [7, 11]);
 }
 
+#[cfg(feature = "text")]
 fn assert_same_detection(actual: &crustmark::Detection, expected: &crustmark::Detection) {
     assert_eq!(actual.num_scored_tokens, expected.num_scored_tokens);
     assert_eq!(actual.score, expected.score);
@@ -41,6 +50,7 @@ fn assert_same_detection(actual: &crustmark::Detection, expected: &crustmark::De
     assert_eq!(actual.is_watermarked, expected.is_watermarked);
 }
 
+#[cfg(feature = "text")]
 #[test]
 fn text_detector_uses_the_supplied_detector_and_tokenizer() {
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
@@ -51,6 +61,7 @@ fn text_detector_uses_the_supplied_detector_and_tokenizer() {
     assert_same_detection(&text.detect_text("world hello world").unwrap(), &expected);
 }
 
+#[cfg(feature = "text")]
 #[test]
 fn sglang_tokenizes_prompt_and_completion_separately() {
     let profile = Profile::Sglang(SglangProfile {
@@ -85,6 +96,7 @@ fn sglang_tokenizes_prompt_and_completion_separately() {
     );
 }
 
+#[cfg(feature = "text")]
 #[test]
 fn vllm_text_scoring_ignores_prompt() {
     for algorithm in [Gumbel, VllmAlgorithm::DualKeyGumbel { alpha: 0.5 }] {
@@ -251,6 +263,7 @@ fn dual_key_qwen_detects_only_the_marked_text_with_the_correct_key() {
     check_generated(&fixture, false);
 }
 
+#[cfg(feature = "text")]
 #[test]
 fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
@@ -262,6 +275,7 @@ fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
     ));
 }
 
+#[cfg(feature = "hub")]
 #[test]
 fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
     let spec = TokenizerSpec {
@@ -276,6 +290,7 @@ fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
     ));
 }
 
+#[cfg(feature = "hub")]
 #[test]
 #[ignore = "downloads a pinned tokenizer from the Hugging Face Hub"]
 fn pinned_qwen_text_matches_vllm_0_35_0() {

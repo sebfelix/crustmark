@@ -9,6 +9,25 @@ Crustmark detects watermarks in token IDs or text from two inference engines.
 
 See the [compatibility matrix](docs/compatibility.md) for verified releases and numerical tolerances.
 
+## Cargo features
+
+Choose one dependency declaration for the `[dependencies]` section of your
+`Cargo.toml` based on how you obtain token IDs.
+
+| Input | Dependency declaration |
+| --- | --- |
+| Generated token IDs | `crustmark = { version = "0.2", default-features = false }` |
+| Text and a locally loaded tokenizer | `crustmark = { version = "0.2", default-features = false, features = ["text"] }` |
+| Text and a tokenizer from the Hugging Face Hub | `crustmark = "0.2"` |
+
+`WatermarkDetector` works in all three configurations. With all features disabled,
+Crustmark skips the `tokenizers` dependency entirely.
+
+The `text` feature adds `TextDetector::new` and `TextDetector::from_profile` for
+use with an existing `tokenizers::Tokenizer`. The default `hub` feature includes
+`text` and enables `TextDetector::from_spec` for loading a pinned tokenizer revision.
+Disable default features when selecting `text` alone because Cargo features are additive.
+
 ## Detect a watermark in vLLM token IDs
 
 Use the generated tokens and the watermark settings from the deployment.

@@ -46,6 +46,31 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
 
+  features:
+    name: Features (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: token-ids
+            flags: --no-default-features
+          - name: text
+            flags: --no-default-features --features text
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - run: cargo clippy --locked --all-targets ${{ matrix.flags }} -- -D warnings
+      - run: cargo test --locked ${{ matrix.flags }}
+      - run: cargo doc --locked --no-deps ${{ matrix.flags }}
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+
   integration:
     runs-on: ubuntu-latest
     steps:
