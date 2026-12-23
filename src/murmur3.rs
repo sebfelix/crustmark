@@ -17,8 +17,20 @@ pub(crate) fn murmur3_words(words: &[u32]) -> u32 {
     state ^ (state >> 16)
 }
 
+/// re-implementation of https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/sampling/watermarking/gumbel/detector.py#L41
 pub(crate) fn watermark_hash(key: u64, context_hash: u32, token_id: u32) -> u32 {
     murmur3_words(&[key as u32, (key >> 32) as u32, context_hash, token_id])
+}
+
+/// re-implementation of https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/sampling/watermarking/gumbel/detector.py#L47
+pub(crate) fn position_coin(key_a: u64, key_b: u64, context_hash: u32) -> u32 {
+    murmur3_words(&[
+        key_a as u32,
+        (key_a >> 32) as u32,
+        key_b as u32,
+        (key_b >> 32) as u32,
+        context_hash,
+    ])
 }
 
 #[cfg(test)]
