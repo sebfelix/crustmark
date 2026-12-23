@@ -1,7 +1,10 @@
 //! Detect text watermarks from token IDs or text.
 //!
-//! Use [`WatermarkDetector`] when you already have token IDs. Use
-//! [`TextDetector`] with a matching tokenizer when you have text.
+//! Use [`WatermarkDetector`] when you already have token IDs.
+#![cfg_attr(
+    feature = "text",
+    doc = "Use [`TextDetector`] with a matching tokenizer when you have text."
+)]
 //!
 //! # vLLM dual-key Gumbel-max
 //!
@@ -35,8 +38,11 @@
 //! # SGLang single-key Aaronson-Gumbel
 //!
 //! Pass completion IDs first and prompt IDs second. With a nonempty prompt,
-//! scoring starts at the first completion token. For text, use
-//! [`TextDetector::detect_text_with_prompt`] with the same argument order.
+//! scoring starts at the first completion token.
+#![cfg_attr(
+    feature = "text",
+    doc = "For text, use [`TextDetector::detect_text_with_prompt`] with the same argument order."
+)]
 //!
 //! ```
 //! use crustmark::{
@@ -101,13 +107,18 @@ mod murmur3;
 mod philox;
 mod profiles;
 mod statistics;
+#[cfg(feature = "text")]
 mod text;
+
+#[cfg(feature = "text")]
+pub use text::TextDetector;
+
+#[cfg(feature = "hub")]
+pub use text::{TextBuildError, TokenizerSpec};
 
 pub use profiles::{
     Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
     SglangSchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId, resolve,
 };
-
-pub use text::{TextBuildError, TextDetector, TokenizerSpec};
 
 pub use detector::{BuildError, ConfigError, Detection, WatermarkDetector};

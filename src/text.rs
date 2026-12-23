@@ -8,6 +8,7 @@ use crate::{
 /// Hugging Face tokenizer repository and pinned commit.
 ///
 /// Use the tokenizer from the model that produced the text.
+#[cfg(feature = "hub")]
 pub struct TokenizerSpec {
     /// Hugging Face model or tokenizer repository ID.
     pub repo_id: String,
@@ -15,6 +16,7 @@ pub struct TokenizerSpec {
     pub commit: String,
 }
 
+#[cfg(feature = "hub")]
 impl TokenizerSpec {
     /// Load the tokenizer at this revision from the Hugging Face Hub or cache.
     ///
@@ -27,6 +29,7 @@ impl TokenizerSpec {
 }
 
 /// Failure to build a text detector from a profile and tokenizer spec.
+#[cfg(feature = "hub")]
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum TextBuildError {
@@ -66,6 +69,7 @@ impl TextDetector {
     /// Build a detector and load the tokenizer from a pinned Hub revision.
     ///
     /// Returns an error if the profile is invalid or the tokenizer cannot be loaded.
+    #[cfg(feature = "hub")]
     pub fn from_spec(
         profile: &Profile,
         tokenizer_spec: &TokenizerSpec,
