@@ -51,14 +51,19 @@ fn bench_detection(c: &mut Criterion) {
     for (name, profile) in profiles {
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
 
-        for size in [100_u32, 1000, 4096] {
-            let token_ids: Vec<u32> = (0..size).collect();
+        for size in [100_usize, 1000, 4096] {
+            let unique: Vec<u32> = (0..size as u32).collect();
+            let repeated: Vec<u32> = (0..16).cycle().take(size).collect();
 
-            group.throughput(Throughput::Elements(u64::from(size)));
+            for (scenario, token_ids) in [("unique", unique), ("repeated", repeated)] {
+                group.throughput(Throughput::Elements(size as u64));
 
-            group.bench_with_input(BenchmarkId::new(name, size), &token_ids, |b, tokens| {
-                b.iter(|| detector.detect(black_box(tokens)))
-            });
+                group.bench_with_input(
+                    BenchmarkId::new(format!("{name}/{scenario}"), size),
+                    &token_ids,
+                    |b, tokens| b.iter(|| detector.detect(black_box(tokens))),
+                );
+            }
         }
     }
 
