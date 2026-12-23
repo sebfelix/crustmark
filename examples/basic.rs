@@ -1,6 +1,4 @@
-use crustmark::{
-    Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
-};
+use crustmark::{Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector};
 
 fn main() {
     let threshold = 0.01;

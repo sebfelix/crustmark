@@ -1,5 +1,6 @@
 use crustmark::{
-    Detection, Profile, TextDetector, TokenizerSpec, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease,
+    Detection, Profile, TextDetector, TokenizerSpec, VllmAlgorithm, VllmPrf, VllmProfile,
+    VllmRelease,
 };
 
 fn print_detection(res: &Detection, thresh: f64) {
