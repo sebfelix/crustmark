@@ -71,9 +71,38 @@ jobs:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
-      - name: Check code coverage
+      - name: Run coverage tests
+        run: cargo llvm-cov --locked --no-report
+      - name: Generate coverage summary
+        shell: bash
         run: |
-          cargo llvm-cov --locked \
+          {
+            echo "## Code Coverage"
+            echo ""
+            echo "| Metric | Covered | Coverage |"
+            echo "| --- | ---: | ---: |"
+            cargo llvm-cov report --json --summary-only | jq -r '
+              .data[0].totals |
+              ["lines", "functions", "regions"][] as $key |
+              .[$key] |
+              "| \($key) | \(.covered)/\(.count) | \((.percent * 100 | round) / 100)% |"
+            '
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate HTML coverage report
+        run: cargo llvm-cov report --html
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: target/llvm-cov/html
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Check coverage thresholds
+        run: |
+          cargo llvm-cov report \
             --fail-under-lines 95 \
             --fail-under-functions 95 \
             --fail-under-regions 95 \
