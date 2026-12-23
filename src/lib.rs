@@ -6,6 +6,17 @@
     doc = "Use [`TextDetector`] with a matching tokenizer when you have text."
 )]
 //!
+//! # Cargo features
+//!
+//! [`WatermarkDetector`] accepts token IDs with no optional features enabled.
+//! Set `default-features = false` to omit the `tokenizers` dependency.
+//!
+//! - `text` enables `TextDetector` with a tokenizer supplied by the caller.
+//!   For local tokenization only, set `default-features = false` and `features = ["text"]`.
+//! - `hub` (enabled by default) includes `text` and adds `TokenizerSpec`,
+//!   `TextBuildError` and `TextDetector::from_spec` for loading a pinned
+//!   tokenizer from the Hugging Face Hub or its local cache.
+//!
 //! # vLLM dual-key Gumbel-max
 //!
 //! Supply the configured master key and the weight of key B. Crustmark
