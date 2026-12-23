@@ -1,9 +1,10 @@
+use crate::context::ContextPolicy;
 use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
 use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
-use crate::{Profile, ResolveError, SchemeId, philox::philox_word, resolve};
-use crate::{VllmAlgorithm, WatermarkingAlgorithm};
+use crate::{Profile, ResolveError, SchemeId, philox::philox_word};
+use crate::{VllmAlgorithm, VllmProfile};
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -97,21 +98,17 @@ impl DetectorKind {
 /// A detector for token IDs using the scheme selected by a [`Profile`].
 pub struct WatermarkDetector {
     kind: DetectorKind,
-    deduplicate_contexts: bool,
+    context_policy: ContextPolicy,
     threshold: f64,
-    context_width: usize,
 }
 
 impl WatermarkDetector {
     fn new(
         kind: DetectorKind,
-        deduplicate_contexts: bool,
+        context_policy: ContextPolicy,
         threshold: f64,
-        context_width: usize,
     ) -> Result<Self, ConfigError> {
-        if context_width == 0 {
-            return Err(ConfigError::InvalidContextWidth);
-        }
+        context_policy.validate()?;
         if threshold <= 0.0 || threshold >= 1.0 || threshold.is_nan() {
             return Err(ConfigError::InvalidThreshold);
         }
@@ -122,9 +119,8 @@ impl WatermarkDetector {
         }
         Ok(Self {
             kind,
-            deduplicate_contexts,
+            context_policy,
             threshold,
-            context_width,
         })
     }
 
@@ -137,58 +133,40 @@ impl WatermarkDetector {
     /// be positive and the threshold strictly between zero and one.
     /// Dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
-        let kind = match resolve(profile)? {
+        match profile {
+            Profile::Vllm(profile) => Self::from_vllm_profile(profile),
+        }
+    }
+
+    fn from_vllm_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
+        let context_policy = ContextPolicy::Vllm {
+            context_width: profile.context_width,
+            deduplicate_contexts: profile.deduplicate_contexts,
+        };
+        let kind = match profile.resolve()? {
             SchemeId::VllmGumbelPhiloxV1 => DetectorKind::Gumbel { key: profile.key },
             SchemeId::VllmDualKeyGumbelPhiloxV1 => {
-                let WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha }) =
-                    &profile.algorithm
-                else {
+                let VllmAlgorithm::DualKeyGumbel { alpha } = profile.algorithm else {
                     return Err(ResolveError::UnsupportedProfile.into());
                 };
                 DetectorKind::DualKeyGumbel {
                     key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, profile.key),
                     key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, profile.key),
-                    alpha: *alpha,
+                    alpha,
                 }
             }
         };
-        Self::new(
-            kind,
-            profile.deduplicate_contexts,
-            profile.threshold,
-            profile.context_width,
-        )
-        .map_err(BuildError::Config)
-    }
-
-    fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<(usize, Vec<i64>, u32)> {
-        let mut prefix: Vec<i64> = vec![-1_i64; self.context_width];
-        let mut seen_contexts: std::collections::HashSet<Vec<i64>> =
-            std::collections::HashSet::<Vec<i64>>::new();
-        let mut selected = Vec::new();
-
-        for (position, &token_id) in token_ids.iter().enumerate() {
-            let context: Vec<i64> = prefix[prefix.len() - self.context_width..].to_vec();
-
-            if !self.deduplicate_contexts || seen_contexts.insert(context.clone()) {
-                selected.push((position, context, token_id));
-            }
-
-            prefix.push(i64::from(token_id));
-        }
-
-        selected
+        Self::new(kind, context_policy, profile.threshold).map_err(BuildError::Config)
     }
 
     fn collect_scores(&self, token_ids: &[u32]) -> (usize, f64) {
-        let inputs: Vec<(usize, Vec<i64>, u32)> = self.prepare_inputs(token_ids);
-        let mut total_score = 0.0;
-        let len = inputs.len();
-        for (_, context, token_id) in inputs {
-            let score = self.kind.score_token(&context, token_id);
-            total_score += score;
-        }
-        (len, total_score)
+        let inputs = self.context_policy.prepare_inputs(token_ids);
+        inputs
+            .iter()
+            .fold((0, 0.0), |(count, total_score), (_, context, token_id)| {
+                let score = self.kind.score_token(context, token_id);
+                (count + 1, total_score + score)
+            })
     }
 
     /// Score token IDs and compare their p-value with the profile threshold.
@@ -209,13 +187,13 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Prf, ProviderRelease, VllmPrf, VllmRelease};
+    use crate::{VllmPrf, VllmProfile, VllmRelease};
 
-    fn dual_key_profile(alpha: f64) -> Profile {
-        Profile {
-            release: ProviderRelease::Vllm(VllmRelease::V0_35_0),
-            algorithm: WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha }),
-            prf: Prf::Vllm(VllmPrf::Philox),
+    fn dual_key_profile(alpha: f64) -> VllmProfile {
+        VllmProfile {
+            release: VllmRelease::V0_35_0,
+            algorithm: VllmAlgorithm::DualKeyGumbel { alpha },
+            prf: VllmPrf::Philox,
             key: 42,
             context_width: 2,
             deduplicate_contexts: true,
@@ -234,7 +212,8 @@ mod tests {
             (0.8, 3.8786595512664923, 0.703649640535757),
             (1.0, 3.6510615232720713, 0.6966479006609824),
         ] {
-            let detector = WatermarkDetector::from_profile(&dual_key_profile(alpha)).unwrap();
+            let detector =
+                WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))).unwrap();
             let result = detector.detect(&[7, 11, 13, 7, 11, 17]);
             assert_eq!(result.num_scored_tokens, 5, "alpha={alpha}");
             assert!(
@@ -253,11 +232,11 @@ mod tests {
     fn dual_key_scales_score_for_fractional_gamma_shape() {
         // vLLM 0.35.0 long_repeated_all_scored_alpha_0.8. Omitting the score
         // scaling changes the decision at the 0.01 threshold.
-        let profile = Profile {
+        let profile = Profile::Vllm(VllmProfile {
             context_width: 4,
             deduplicate_contexts: false,
             ..dual_key_profile(0.8)
-        };
+        });
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
         let result = detector.detect(&[7, 11, 13, 17, 19, 23, 29, 31].repeat(10));
         let score = 112.06080745374041;
@@ -273,7 +252,7 @@ mod tests {
         for alpha in [-0.1, 1.1, f64::NAN, f64::NEG_INFINITY, f64::INFINITY] {
             assert!(
                 matches!(
-                    WatermarkDetector::from_profile(&dual_key_profile(alpha)),
+                    WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))),
                     Err(BuildError::Config(ConfigError::InvalidAlpha))
                 ),
                 "alpha={alpha}"
@@ -288,31 +267,12 @@ mod tests {
     ) -> Result<WatermarkDetector, ConfigError> {
         WatermarkDetector::new(
             DetectorKind::Gumbel { key: 42 },
-            deduplicate_contexts,
+            ContextPolicy::Vllm {
+                context_width,
+                deduplicate_contexts,
+            },
             threshold,
-            context_width,
         )
-    }
-
-    #[test]
-    fn repeated_context_is_scored_once() {
-        let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
-        let selected = detector.prepare_inputs(&[7, 11, 13, 7, 11, 17]);
-
-        assert_eq!(selected.len(), 5);
-        assert_eq!(selected[0], (0, vec![-1, -1], 7));
-        assert_eq!(selected[1], (1, vec![-1, 7], 11));
-        assert_eq!(selected[2], (2, vec![7, 11], 13));
-        assert_eq!(selected[3], (3, vec![11, 13], 7));
-        assert_eq!(selected[4], (4, vec![13, 7], 11));
-    }
-
-    #[test]
-    fn repeated_context_is_scored_multiple_times() {
-        let detector = create_gumbel_detector(false, 0.01, 2).unwrap();
-        let selected = detector.prepare_inputs(&[7, 11, 13, 7, 11, 17]);
-
-        assert_eq!(selected.len(), 6);
     }
 
     #[test]

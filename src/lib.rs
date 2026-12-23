@@ -10,19 +10,18 @@
 //!
 //! ```
 //! use crustmark::{
-//!     Prf, Profile, ProviderRelease, VllmAlgorithm, VllmPrf, VllmRelease,
-//!     WatermarkDetector, WatermarkingAlgorithm,
+//!     Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
 //! };
 //!
-//! let profile = Profile {
-//!     release: ProviderRelease::Vllm(VllmRelease::V0_35_0),
-//!     algorithm: WatermarkingAlgorithm::Vllm(VllmAlgorithm::DualKeyGumbel { alpha: 0.1 }),
-//!     prf: Prf::Vllm(VllmPrf::Philox),
+//! let profile = Profile::Vllm(VllmProfile {
+//!     release: VllmRelease::V0_35_0,
+//!     algorithm: VllmAlgorithm::DualKeyGumbel { alpha: 0.1 },
+//!     prf: VllmPrf::Philox,
 //!     key: 42,
 //!     context_width: 2,
 //!     deduplicate_contexts: true,
 //!     threshold: 0.01,
-//! };
+//! });
 //! let detector = WatermarkDetector::from_profile(&profile)?;
 //! let result = detector.detect(&[7, 11, 13, 7, 11, 17]);
 //! assert_eq!(result.num_scored_tokens, 5);
@@ -35,6 +34,7 @@
 
 #![warn(missing_docs)]
 
+mod context;
 mod detector;
 mod key_derivation;
 mod philox;
@@ -43,8 +43,7 @@ mod statistics;
 mod text;
 
 pub use profiles::{
-    Prf, Profile, ProviderRelease, ResolveError, SchemeId, VllmAlgorithm, VllmPrf, VllmRelease,
-    WatermarkingAlgorithm, resolve,
+    Profile, ResolveError, SchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, resolve,
 };
 
 pub use text::{TextBuildError, TextDetector, TokenizerSpec};

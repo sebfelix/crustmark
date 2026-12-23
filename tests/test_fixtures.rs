@@ -1,6 +1,5 @@
 use crustmark::{
-    Prf, Profile, ProviderRelease, SchemeId, VllmAlgorithm, VllmPrf, VllmRelease,
-    WatermarkDetector, WatermarkingAlgorithm, resolve,
+    Profile, SchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector, resolve,
 };
 use std::io;
 use std::path::{Path, PathBuf};
@@ -169,15 +168,15 @@ fn test_single_fixture(expected: &ExpectedFixture) {
             _ => REL_TOL,
         };
 
-        let profile = Profile {
-            release: ProviderRelease::Vllm(release),
-            algorithm: WatermarkingAlgorithm::Vllm(algorithm),
-            prf: Prf::Vllm(prf),
+        let profile = Profile::Vllm(VllmProfile {
+            release,
+            algorithm,
+            prf,
             key: input["key"].as_u64().unwrap(),
             context_width: usize::try_from(input["context_width"].as_u64().unwrap()).unwrap(),
             deduplicate_contexts: input["deduplicate_contexts"].as_bool().unwrap(),
             threshold: input["p_value_threshold"].as_f64().unwrap(),
-        };
+        });
         assert_eq!(resolve(&profile).unwrap(), expected.scheme, "{case}");
 
         let d = WatermarkDetector::from_profile(&profile).unwrap();

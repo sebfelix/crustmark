@@ -1,6 +1,6 @@
 use crustmark::{
-    Detection, Prf, Profile, ProviderRelease, TextDetector, TokenizerSpec, VllmAlgorithm::Gumbel,
-    VllmPrf::Philox, VllmRelease, WatermarkingAlgorithm,
+    Detection, Profile, TextDetector, TokenizerSpec, VllmAlgorithm, VllmPrf, VllmProfile,
+    VllmRelease,
 };
 
 fn print_detection(res: &Detection, thresh: f64) {
@@ -20,15 +20,15 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
 
     let threshold = 0.01;
-    let profile = Profile {
-        release: ProviderRelease::Vllm(VllmRelease::V0_35_0),
-        algorithm: WatermarkingAlgorithm::Vllm(Gumbel),
-        prf: Prf::Vllm(Philox),
+    let profile = Profile::Vllm(VllmProfile {
+        release: VllmRelease::V0_35_0,
+        algorithm: VllmAlgorithm::Gumbel,
+        prf: VllmPrf::Philox,
         key: 42,
         context_width: 4,
         deduplicate_contexts: true,
         threshold,
-    };
+    });
 
     let text = "This is an example text we want to tokenize!";
     let another_text = "And here is another example text!";
