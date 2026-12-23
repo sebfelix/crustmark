@@ -60,6 +60,37 @@
 //! assert!((result.p_value - 0.08710516218965689).abs() < 1e-12);
 //! assert_eq!(detector.detect(&completion).num_scored_tokens, 3);
 //! ```
+//!
+//! # SGLang dual-key Aaronson-Gumbel
+//!
+//! Set [`SglangProfile::key`] to key A. Supply key B and the probability of
+//! selecting key A in [`SglangAlgorithm::DualKeyGumbel`]. The detector returns
+//! the combined result across both keys.
+//!
+//! ```
+//! use crustmark::{
+//!     Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, WatermarkDetector,
+//! };
+//!
+//! let profile = Profile::Sglang(SglangProfile {
+//!     release: SglangRelease::V1_0_1,
+//!     algorithm: SglangAlgorithm::DualKeyGumbel {
+//!         key_b: 0x8000_0000_0000_002B,
+//!         mixing_probability: 0.5,
+//!     },
+//!     prf: SglangPrf::MurmurHash3,
+//!     key: 42,
+//!     context_window: 2,
+//!     max_contexts: 4096,
+//!     threshold: 0.01,
+//! });
+//!
+//! let detector = WatermarkDetector::from_profile(&profile).unwrap();
+//! let completion = [7, 11, 13, 7, 11, 17];
+//! let result = detector.detect_with_prompt(&completion, &[8]);
+//! assert_eq!(result.num_scored_tokens, 5);
+//! assert!((result.p_value - 0.012278659659362416).abs() < 1e-12);
+//! ```
 
 #![warn(missing_docs)]
 

@@ -2,10 +2,12 @@ use crate::context::{SglangContextPolicy, VllmContextPolicy};
 use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
-use crate::murmur3::{murmur3_words, watermark_hash};
+use crate::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
 use crate::{Profile, ResolveError, philox::philox_word};
-use crate::{SglangProfile, SglangSchemeId, VllmAlgorithm, VllmProfile, VllmSchemeId};
+use crate::{
+    SglangAlgorithm, SglangProfile, SglangSchemeId, VllmAlgorithm, VllmProfile, VllmSchemeId,
+};
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -42,6 +44,9 @@ pub enum ConfigError {
     /// Max contexts was 0 or greater than 4096.
     #[error("Max contexts must be between 1 and 4096.")]
     InvalidMaxContexts,
+    /// Mixing probability was not strictly in the interval (0,1).
+    #[error("Mixing probability must be strictly between 0 and 1.")]
+    InvalidMixingProbability,
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -73,7 +78,14 @@ enum VllmDetectorKind {
 }
 
 enum SglangDetectorKind {
-    Gumbel { key: u64 },
+    Gumbel {
+        key: u64,
+    },
+    DualKeyGumbel {
+        key_a: u64,
+        key_b: u64,
+        mixing_probability: f64,
+    },
 }
 
 impl DetectorKind {
@@ -88,8 +100,16 @@ impl DetectorKind {
                     return Err(ConfigError::InvalidAlpha);
                 }
             }
-            Self::Sglang { context, .. } => {
+            Self::Sglang { algorithm, context } => {
                 context.validate()?;
+
+                if let SglangDetectorKind::DualKeyGumbel {
+                    mixing_probability, ..
+                } = algorithm
+                    && !(0.0 < *mixing_probability && *mixing_probability < 1.0)
+                {
+                    return Err(ConfigError::InvalidMixingProbability);
+                }
             }
         }
         Ok(())
@@ -103,8 +123,7 @@ impl DetectorKind {
         -f64::from(-philox_uniform).ln_1p()
     }
 
-    fn sglang_gumbel_score(key: u64, context: &[u32], token_id: u32) -> f64 {
-        let context_hash = murmur3_words(context);
+    fn sglang_gumbel_score(key: u64, context_hash: u32, token_id: u32) -> f64 {
         let hash = watermark_hash(key, context_hash, token_id);
         let uniform = (f64::from(hash) + 0.5) / 2_f64.powi(32);
         -(-uniform).ln_1p()
@@ -116,10 +135,7 @@ impl DetectorKind {
                 algorithm: VllmDetectorKind::Gumbel { .. },
                 ..
             }
-            | Self::Sglang {
-                algorithm: SglangDetectorKind::Gumbel { .. },
-                ..
-            } => gamma_survival_integer_shape(score, num_scored_tokens),
+            | Self::Sglang { .. } => gamma_survival_integer_shape(score, num_scored_tokens),
 
             Self::Vllm {
                 algorithm: VllmDetectorKind::DualKeyGumbel { alpha, .. },
@@ -177,7 +193,8 @@ impl WatermarkDetector {
     /// [`BuildError::Config`] for invalid settings. The context width must
     /// be positive and the threshold strictly between zero and one.
     /// SGLang requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
-    /// Dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
+    /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
+    /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
             Profile::Vllm(profile) => Self::from_vllm_profile(profile),
@@ -214,6 +231,20 @@ impl WatermarkDetector {
     fn from_sglang_profile(profile: &SglangProfile) -> Result<Self, BuildError> {
         let algorithm = match profile.resolve()? {
             SglangSchemeId::GumbelMurmurHash3V1 => SglangDetectorKind::Gumbel { key: profile.key },
+            SglangSchemeId::DualKeyGumbelMurmurHash3V1 => {
+                let SglangAlgorithm::DualKeyGumbel {
+                    key_b,
+                    mixing_probability,
+                } = profile.algorithm
+                else {
+                    return Err(ResolveError::UnsupportedProfile.into());
+                };
+                SglangDetectorKind::DualKeyGumbel {
+                    key_a: profile.key,
+                    key_b,
+                    mixing_probability,
+                }
+            }
         };
 
         let kind = DetectorKind::Sglang {
@@ -260,7 +291,26 @@ impl WatermarkDetector {
                     // SGLang Aaronson Gumbel
                     SglangDetectorKind::Gumbel { key } => {
                         accumulate_scores(windows, |context, token| {
-                            DetectorKind::sglang_gumbel_score(*key, context, token)
+                            let context_hash = murmur3_words(context);
+                            DetectorKind::sglang_gumbel_score(*key, context_hash, token)
+                        })
+                    }
+                    // SGlang dual-key Aaronson-Gumbel
+                    SglangDetectorKind::DualKeyGumbel {
+                        key_a,
+                        key_b,
+                        mixing_probability,
+                    } => {
+                        let mixing_threshold = (*mixing_probability * 2_f64.powi(32)) as u32;
+                        accumulate_scores(windows, |context, token| {
+                            let context_hash = murmur3_words(context);
+                            let coin = position_coin(*key_a, *key_b, context_hash);
+                            let key = if coin < mixing_threshold {
+                                *key_a
+                            } else {
+                                *key_b
+                            };
+                            DetectorKind::sglang_gumbel_score(key, context_hash, token)
                         })
                     }
                 }
@@ -327,7 +377,62 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{VllmPrf, VllmProfile, VllmRelease};
+    use crate::{SglangPrf, SglangRelease, VllmPrf, VllmProfile, VllmRelease};
+
+    fn sglang_dual_detector(mixing_probability: f64) -> Result<WatermarkDetector, BuildError> {
+        WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
+            release: SglangRelease::V1_0_1,
+            algorithm: SglangAlgorithm::DualKeyGumbel {
+                key_b: 0x8000_0000_0000_002B,
+                mixing_probability,
+            },
+            prf: SglangPrf::MurmurHash3,
+            key: 42,
+            context_window: 2,
+            max_contexts: 4096,
+            threshold: 0.01,
+        }))
+    }
+
+    #[test]
+    fn sglang_mixing_probability_requires_open_unit_interval() {
+        for p in [
+            f64::NEG_INFINITY,
+            -0.1,
+            0.0,
+            1.0,
+            1.1,
+            f64::INFINITY,
+            f64::NAN,
+        ] {
+            assert!(
+                matches!(
+                    sglang_dual_detector(p),
+                    Err(BuildError::Config(ConfigError::InvalidMixingProbability))
+                ),
+                "p={p}"
+            );
+        }
+        for p in [f64::EPSILON, 0.5, 1.0 - f64::EPSILON] {
+            assert!(sglang_dual_detector(p).is_ok(), "p={p}");
+        }
+    }
+
+    #[test]
+    fn sglang_selects_key_b_at_the_exact_coin_threshold() {
+        // Upstream position_coin for prompt [7, 11] and the keys above.
+        let coin = f64::from(0xF001_DBB7_u32);
+        let score = |threshold: f64| {
+            sglang_dual_detector(threshold / 2_f64.powi(32))
+                .unwrap()
+                .detect_with_prompt(&[13], &[7, 11])
+                .score
+        };
+        let key_score = |key| DetectorKind::sglang_gumbel_score(key, 0x27ED_2B40, 13);
+        assert_eq!(score(coin), key_score(0x8000_0000_0000_002B));
+        assert_eq!(score(coin + 0.75), key_score(0x8000_0000_0000_002B));
+        assert_eq!(score(coin + 1.0), key_score(42));
+    }
 
     fn dual_key_profile(alpha: f64) -> VllmProfile {
         VllmProfile {

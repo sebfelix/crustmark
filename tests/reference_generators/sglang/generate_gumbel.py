@@ -35,9 +35,11 @@ def load_detector(version, cache):
     return importlib.import_module(package + "." + detector[:-3].replace("/", "."))
 
 
-def cases(det):
+def cases(det, dual):
     default = dict(key="0x2a", context_window=2, max_contexts=4096,
                    token_ids=[7, 11, 13, 7, 11, 17], prompt_token_ids=[])
+    if dual:
+        default.update(key_b="0x800000000000002b", mixing_probability=0.5)
     for name, changes in [
         ("basic", {}),
         ("empty", dict(token_ids=[])),
@@ -56,22 +58,34 @@ def cases(det):
     ]:
         yield name, default | changes
 
-    # Synthetic positive control using the upstream hash, without a model.
-    params = default | dict(prompt_token_ids=[7, 11])
-    history = params["prompt_token_ids"].copy()
-    key = det.parse_watermark_key(params["key"])
-    for _ in range(40):
-        h = det.hash_context(history[-params["context_window"]:])
-        history.append(max(range(128), key=lambda t: det.watermark_hash(key, h, t)))
-    params["token_ids"] = history[len(params["prompt_token_ids"]):]
-    yield "synthetic_positive", params
-    yield "wrong_key", params | dict(key="0x2b")
+    # Synthetic positive controls using upstream hashing and key selection.
+    key_a = det.parse_watermark_key(default["key"])
+    key_b = det.parse_watermark_key(default["key_b"]) if dual else None
+    for probability in ([0.1, 0.5, 0.9] if dual else [None]):
+        params = default | dict(prompt_token_ids=[7, 11])
+        wrong_keys = dict(key="0x2b")
+        suffix = ""
+        if dual:
+            params["mixing_probability"] = probability
+            wrong_keys["key_b"] = "0x2c"
+            suffix = f"_mix_{probability}"
+            threshold = int(probability * 2**32)
+        history = params["prompt_token_ids"].copy()
+        for _ in range(40):
+            h = det.hash_context(history[-params["context_window"]:])
+            key = key_a
+            if dual and det.position_coin(key_a, key_b, h) >= threshold:
+                key = key_b
+            history.append(max(range(128), key=lambda t: det.watermark_hash(key, h, t)))
+        params["token_ids"] = history[len(params["prompt_token_ids"]):]
+        yield "synthetic_positive" + suffix, params
+        yield "wrong_key" + suffix, params | wrong_keys
 
 
-def generate(version, det, output):
-    algorithm = "gumbel"
+def generate(version, det, output, dual):
+    algorithm = "dual_key_gumbel" if dual else "gumbel"
     references = []
-    for name, params in cases(det):
+    for name, params in cases(det, dual):
         options = params.copy()
         ids = options.pop("token_ids")
         prompt = options.pop("prompt_token_ids")
@@ -97,4 +111,5 @@ if __name__ == "__main__":
         sys.path.insert(0, str(cache))
         for version in PINS:
             detector = load_detector(version, cache)
-            generate(version, detector, args.output)
+            for dual in (False, True):
+                generate(version, detector, args.output, dual)

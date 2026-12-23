@@ -17,13 +17,39 @@ pub(crate) fn murmur3_words(words: &[u32]) -> u32 {
     state ^ (state >> 16)
 }
 
+/// re-implementation of https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/sampling/watermarking/gumbel/detector.py#L41
 pub(crate) fn watermark_hash(key: u64, context_hash: u32, token_id: u32) -> u32 {
     murmur3_words(&[key as u32, (key >> 32) as u32, context_hash, token_id])
 }
 
+/// re-implementation of https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/sampling/watermarking/gumbel/detector.py#L47
+pub(crate) fn position_coin(key_a: u64, key_b: u64, context_hash: u32) -> u32 {
+    murmur3_words(&[
+        key_a as u32,
+        (key_a >> 32) as u32,
+        key_b as u32,
+        (key_b >> 32) as u32,
+        context_hash,
+    ])
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{murmur3_words, watermark_hash};
+    use super::{murmur3_words, position_coin, watermark_hash};
+
+    #[test]
+    fn position_coin_matches_sglang() {
+        // SGLang 1.0.1 position_coin for context [7, 11].
+        let b = 0x8000_0000_0000_002B;
+        for (key_a, key_b, expected) in [
+            (42, b, 0xF001_DBB7),
+            (b, 42, 0xDD4E_3796),
+            (42, 43, 0xB3A3_1690),
+            (0, 0, 0xCC36_492C),
+        ] {
+            assert_eq!(position_coin(key_a, key_b, 0x27ED_2B40), expected);
+        }
+    }
 
     // Expected values from SGLang v1.0.1's _murmur3_words.
     #[test]

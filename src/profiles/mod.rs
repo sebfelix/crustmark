@@ -73,7 +73,7 @@ mod tests {
             SglangRelease::V1_0_0,
             SglangRelease::V1_0_1,
         ] {
-            let profile = Profile::Sglang(SglangProfile {
+            let profile = SglangProfile {
                 release,
                 algorithm: SglangAlgorithm::Gumbel,
                 prf: SglangPrf::MurmurHash3,
@@ -81,10 +81,22 @@ mod tests {
                 context_window: 4,
                 max_contexts: 4096,
                 threshold: 0.01,
-            });
+            };
             assert_eq!(
-                resolve(&profile),
+                resolve(&Profile::Sglang(profile)),
                 Ok(SchemeId::Sglang(SglangSchemeId::GumbelMurmurHash3V1)),
+                "SGLang {release}"
+            );
+            let dual = SglangProfile {
+                algorithm: SglangAlgorithm::DualKeyGumbel {
+                    key_b: 43,
+                    mixing_probability: 0.5,
+                },
+                ..profile
+            };
+            assert_eq!(
+                resolve(&Profile::Sglang(dual)),
+                Ok(SchemeId::Sglang(SglangSchemeId::DualKeyGumbelMurmurHash3V1)),
                 "SGLang {release}"
             );
         }
