@@ -42,6 +42,16 @@ fn assert_same_detection(actual: &crustmark::Detection, expected: &crustmark::De
 }
 
 #[test]
+fn text_detector_uses_the_supplied_detector_and_tokenizer() {
+    let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
+    let detector = WatermarkDetector::from_profile(&Profile::Vllm(profile(17, 1, 0.5))).unwrap();
+    let expected = detector.detect(&[11, 7, 11]);
+    let text = TextDetector::new(detector, tokenizer);
+
+    assert_same_detection(&text.detect_text("world hello world").unwrap(), &expected);
+}
+
+#[test]
 fn sglang_tokenizes_prompt_and_completion_separately() {
     let profile = Profile::Sglang(SglangProfile {
         release: SglangRelease::V1_0_1,
@@ -280,6 +290,15 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
         repo_id: fixtures[0]["tokenizer"]["repo_id"].as_str().unwrap().into(),
         commit: fixtures[0]["tokenizer"]["commit"].as_str().unwrap().into(),
     };
+    // Exercise the Hub constructor once, then reuse a loaded tokenizer across profiles.
+    let first = &fixtures[0]["references"][0];
+    let profile = reference_profile(&fixtures[0], &first["in"]);
+    let detector = TextDetector::from_spec(&Profile::Vllm(profile), &spec).unwrap();
+    let result = detector
+        .detect_text(first["in"]["text"].as_str().unwrap())
+        .unwrap();
+    assert_detection(&result, &first["out"], &profile);
+
     let tokenizer = spec.load().unwrap();
 
     for fixture in &fixtures {
