@@ -1,0 +1,9 @@
+/target/
+__pycache__/
+*.so
+.venv/
+*.pyd
+*.whl
+.alef/
+*.egg-info/
+dist/

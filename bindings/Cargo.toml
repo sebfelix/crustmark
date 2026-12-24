@@ -1,0 +1,8 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.lints]
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(alef)", 'cfg(feature, values("alef-meta"))'] }
