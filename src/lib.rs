@@ -118,6 +118,8 @@ mod murmur3;
 mod philox;
 mod profiles;
 mod statistics;
+mod synthid;
+
 #[cfg(feature = "text")]
 mod text;
 
