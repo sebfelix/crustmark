@@ -42,9 +42,98 @@ fn compute_g_value(context_hash: i64, token_id: u32, key: i64) -> bool {
     (hash >> G_VALUE_SHIFT) & 1 != 0
 }
 
+struct ContextHistory {
+    hashes: Vec<i64>,
+    cursor: usize,
+}
+
+impl ContextHistory {
+    fn new(capacity: usize) -> Self {
+        ContextHistory {
+            hashes: vec![0_i64; capacity],
+            cursor: 0,
+        }
+    }
+
+    fn record(&mut self, hash: i64) -> bool {
+        let is_new = !self.hashes.contains(&hash);
+        self.hashes[self.cursor] = hash;
+        self.cursor = (self.cursor + 1) % self.hashes.len();
+        is_new
+    }
+}
+
+pub(crate) struct SglangSynthIdContextPolicy {
+    pub(crate) ngram_len: usize,
+    pub(crate) context_history_size: usize,
+    pub(crate) skip_first_ngram_calls: bool,
+}
+
+impl SglangSynthIdContextPolicy {
+    pub(crate) fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<u32> {
+        let mut tokens = vec![0_u32; self.ngram_len - 1];
+        tokens.extend_from_slice(token_ids);
+        tokens
+    }
+
+    pub(crate) fn windows<'a>(
+        &self,
+        tokens: &'a [u32],
+        hash_iv: i64,
+    ) -> impl Iterator<Item = (usize, i64, u32)> + 'a {
+        let mut history = ContextHistory::new(self.context_history_size);
+        let skip = if self.skip_first_ngram_calls {
+            self.ngram_len - 1
+        } else {
+            0
+        };
+
+        tokens
+            .windows(self.ngram_len)
+            .enumerate()
+            .skip(skip)
+            .filter_map(move |(position, window)| {
+                let (&token, context) = window.split_last().unwrap();
+                let hash = hash_context(context, hash_iv);
+                history.record(hash).then_some((position, hash, token))
+            })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_starts_zero_filled() {
+        let mut history = ContextHistory::new(1);
+        assert!(!history.record(0));
+        assert!(history.record(7));
+        assert!(history.record(0));
+    }
+
+    #[test]
+    fn history_matches_sglang_for_repeats_and_eviction() {
+        for case in references() {
+            let input = &case["in"];
+            if input["skip_first_ngram_calls"].as_bool().unwrap() {
+                continue;
+            }
+            let capacity = input["context_history_size"].as_u64().unwrap() as usize;
+            let mut history = ContextHistory::new(capacity);
+            let hashes = case["out"]["context_hashes"].as_array().unwrap();
+            let expected = case["out"]["apply_mask"].as_array().unwrap();
+            assert_eq!(hashes.len(), expected.len());
+            for (i, hash) in hashes.iter().enumerate() {
+                assert_eq!(
+                    history.record(hash.as_i64().unwrap()),
+                    expected[i].as_bool().unwrap(),
+                    "{} at token {i}",
+                    case["name"]
+                );
+            }
+        }
+    }
 
     fn references() -> Vec<serde_json::Value> {
         let fixture: serde_json::Value =
@@ -95,18 +184,51 @@ mod tests {
         }
     }
 
+    fn policy_from_input(input: &serde_json::Value) -> SglangSynthIdContextPolicy {
+        SglangSynthIdContextPolicy {
+            ngram_len: input["ngram_len"].as_u64().unwrap() as usize,
+            context_history_size: input["context_history_size"].as_u64().unwrap() as usize,
+            skip_first_ngram_calls: input["skip_first_ngram_calls"].as_bool().unwrap(),
+        }
+    }
+
+    #[test]
+    fn windows_match_sglang_apply_mask() {
+        for case in references() {
+            let input = &case["in"];
+            let output = &case["out"];
+            let policy = policy_from_input(input);
+            let tokens: Vec<u32> = serde_json::from_value(input["token_ids"].clone()).unwrap();
+            let hash_iv = output["hash_iv"].as_i64().unwrap();
+            let mask = output["apply_mask"].as_array().unwrap();
+            assert_eq!(tokens.len(), mask.len());
+            let mut expected = Vec::new();
+            for (i, apply) in mask.iter().enumerate() {
+                if apply.as_bool().unwrap() {
+                    let hash = output["context_hashes"][i].as_i64().unwrap();
+                    expected.push((i, hash, tokens[i]));
+                }
+            }
+            let padded = policy.prepare_inputs(&tokens);
+            let actual: Vec<_> = policy.windows(&padded, hash_iv).collect();
+            assert_eq!(actual, expected, "{}", case["name"]);
+        }
+    }
+
     #[test]
     fn context_hashes_match_sglang() {
         for case in references() {
             let input = &case["in"];
             let output = &case["out"];
             let hash_iv = output["hash_iv"].as_i64().unwrap();
-            let width = input["ngram_len"].as_u64().unwrap() as usize - 1;
+            let policy = policy_from_input(input);
+            let width = policy.ngram_len - 1;
             let tokens: Vec<u32> = serde_json::from_value(input["token_ids"].clone()).unwrap();
             let expected = output["context_hashes"].as_array().unwrap();
             assert_eq!(tokens.len(), expected.len());
-            let mut padded = vec![0; width];
-            padded.extend(tokens);
+            let padded = policy.prepare_inputs(&tokens);
+            assert_eq!(&padded[..width], vec![0; width]);
+            assert_eq!(&padded[width..], tokens);
             for (i, hash) in expected.iter().enumerate() {
                 assert_eq!(
                     hash_context(&padded[i..i + width], hash_iv),
