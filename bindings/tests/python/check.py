@@ -118,14 +118,15 @@ def check_boundaries():
             WatermarkDetector(replace(base, **{field: True}))
     CHECK.assertNotIn("key=", repr(base))
     CHECK.assertNotIn("key_b=", repr(base))
-    for key in (-1, 2**64):
-        with CHECK.assertRaises(OverflowError):
-            WatermarkDetector(replace(base, key=key))
-        with CHECK.assertRaises(OverflowError):
-            WatermarkDetector(replace(base, key_b=key))
-    for key in (True, 1.5, "42"):
-        with CHECK.assertRaises(TypeError):
-            WatermarkDetector(replace(base, key=key))
+    for field in ("key", "key_b"):
+        for key in (0, 2**53 + 1, 2**63, 2**64 - 1):
+            WatermarkDetector(replace(base, **{field: key}))
+        for key in (-1, 2**64):
+            with CHECK.assertRaises(OverflowError):
+                WatermarkDetector(replace(base, **{field: key}))
+        for key in (True, 1.5, "42"):
+            with CHECK.assertRaises(TypeError):
+                WatermarkDetector(replace(base, **{field: key}))
     detector = WatermarkDetector(base)
     for token in (-1, 2**32):
         with CHECK.assertRaises(OverflowError):

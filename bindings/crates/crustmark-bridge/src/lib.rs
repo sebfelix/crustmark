@@ -5,14 +5,13 @@ pub struct Config {
     pub engine: String,
     pub release: String,
     pub algorithm: String,
-    // Decimal strings preserve all 64 bits across Alef's JS number boundary.
-    pub key: String,
+    pub key: u64,
     pub threshold: f64,
     pub context: usize,
     pub deduplicate: Option<bool>,
     pub max_contexts: Option<usize>,
     pub alpha: Option<f64>,
-    pub key_b: Option<String>,
+    pub key_b: Option<u64>,
     pub mixing_probability: Option<f64>,
 }
 
@@ -30,7 +29,6 @@ pub struct WatermarkDetector {
 impl WatermarkDetector {
     pub fn new(config: Config) -> Result<Self, String> {
         let c = config;
-        let key = c.key.parse::<u64>().map_err(|_| "Invalid key")?;
         let profile = match c.engine.as_str() {
             "vllm" if c.key_b.is_none() && c.mixing_probability.is_none() && c.max_contexts.is_none() => {
                 let algorithm = match (c.algorithm.as_str(), c.alpha) {
@@ -42,7 +40,7 @@ impl WatermarkDetector {
                     release: c.release.parse().map_err(|_| "Unsupported vLLM release")?,
                     algorithm,
                     prf: VllmPrf::Philox,
-                    key,
+                    key: c.key,
                     context_width: c.context,
                     deduplicate_contexts: c.deduplicate.ok_or("Missing deduplicate_contexts")?,
                     threshold: c.threshold,
@@ -52,7 +50,7 @@ impl WatermarkDetector {
                 let algorithm = match (c.algorithm.as_str(), c.key_b, c.mixing_probability) {
                     ("gumbel", None, None) => SglangAlgorithm::Gumbel,
                     ("dual_key_gumbel", Some(key_b), Some(mixing_probability)) => SglangAlgorithm::DualKeyGumbel {
-                        key_b: key_b.parse().map_err(|_| "Invalid key_b")?,
+                        key_b,
                         mixing_probability,
                     },
                     _ => return Err("Expected gumbel or dual_key_gumbel with key_b and mixing_probability".into()),
@@ -61,7 +59,7 @@ impl WatermarkDetector {
                     release: c.release.parse().map_err(|_| "Unsupported SGLang release")?,
                     algorithm,
                     prf: SglangPrf::MurmurHash3,
-                    key,
+                    key: c.key,
                     context_window: c.context,
                     max_contexts: c.max_contexts.ok_or("Missing max_contexts")?,
                     threshold: c.threshold,
