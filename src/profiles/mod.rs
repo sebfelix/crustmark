@@ -110,6 +110,34 @@ mod tests {
     }
 
     #[test]
+    fn resolves_sglang_synthid_only_for_supported_releases() {
+        let algorithm = SglangAlgorithm::SynthId {
+            keys: vec![1, 2],
+            ngram_len: 5,
+            context_history_size: 1024,
+            skip_first_ngram_calls: false,
+        };
+        assert_eq!(algorithm.to_string(), "synthid");
+        for release in [
+            SglangRelease::V0_5_22,
+            SglangRelease::V0_5_23,
+            SglangRelease::V1_0_0,
+            SglangRelease::V1_0_1,
+        ] {
+            let profile = Profile::Sglang(SglangProfile {
+                release,
+                algorithm: algorithm.clone(),
+                threshold: 0.01,
+            });
+            let expected = match release {
+                SglangRelease::V1_0_1 => Ok(SchemeId::Sglang(SglangSchemeId::SynthIdV1)),
+                _ => Err(ResolveError::UnsupportedProfile),
+            };
+            assert_eq!(resolve(&profile), expected, "SGLang {release}");
+        }
+    }
+
+    #[test]
     fn test_resolve_profiles() {
         let release = VllmRelease::V0_35_0;
         let profile = VllmProfile {
