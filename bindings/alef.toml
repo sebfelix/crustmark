@@ -1,6 +1,6 @@
 [workspace]
 languages = ["python"]
-alef_version = "1.0.0"
+alef_version = "1.1.0"
 
 [[crates]]
 name = "crustmark-bridge"
