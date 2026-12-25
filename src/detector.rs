@@ -1,3 +1,4 @@
+use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1};
 use crate::context::{SglangContextPolicy, VllmContextPolicy};
 use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
@@ -5,9 +6,7 @@ use crate::key_derivation::{
 use crate::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
 use crate::{Profile, ResolveError, philox::philox_word};
-use crate::{
-    SglangAlgorithm, SglangProfile, SglangSchemeId, VllmAlgorithm, VllmProfile, VllmSchemeId,
-};
+use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile, VllmSchemeId};
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -229,29 +228,48 @@ impl WatermarkDetector {
     }
 
     fn from_sglang_profile(profile: &SglangProfile) -> Result<Self, BuildError> {
-        let algorithm = match profile.resolve()? {
-            SglangSchemeId::GumbelMurmurHash3V1 => SglangDetectorKind::Gumbel { key: profile.key },
-            SglangSchemeId::DualKeyGumbelMurmurHash3V1 => {
-                let SglangAlgorithm::DualKeyGumbel {
-                    key_b,
-                    mixing_probability,
-                } = profile.algorithm
-                else {
-                    return Err(ResolveError::UnsupportedProfile.into());
-                };
-                SglangDetectorKind::DualKeyGumbel {
-                    key_a: profile.key,
-                    key_b,
-                    mixing_probability,
-                }
-            }
-        };
+        let (algorithm, context_window, max_contexts) =
+            match (profile.resolve()?, &profile.algorithm) {
+                (
+                    GumbelMurmurHash3V1,
+                    SglangAlgorithm::Gumbel {
+                        key,
+                        context_window,
+                        max_contexts,
+                        ..
+                    },
+                ) => (
+                    SglangDetectorKind::Gumbel { key: *key },
+                    context_window,
+                    max_contexts,
+                ),
+                (
+                    DualKeyGumbelMurmurHash3V1,
+                    SglangAlgorithm::DualKeyGumbel {
+                        key_a,
+                        key_b,
+                        mixing_probability,
+                        context_window,
+                        max_contexts,
+                        ..
+                    },
+                ) => (
+                    SglangDetectorKind::DualKeyGumbel {
+                        key_a: *key_a,
+                        key_b: *key_b,
+                        mixing_probability: *mixing_probability,
+                    },
+                    context_window,
+                    max_contexts,
+                ),
+                _ => return Err(ResolveError::UnsupportedProfile.into()),
+            };
 
         let kind = DetectorKind::Sglang {
             algorithm,
             context: SglangContextPolicy {
-                context_window: profile.context_window,
-                max_contexts: profile.max_contexts,
+                context_window: *context_window,
+                max_contexts: *max_contexts,
             },
         };
 
@@ -349,11 +367,12 @@ impl WatermarkDetector {
     ///
     /// let detector = WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
     ///     release: SglangRelease::V1_0_1,
-    ///     algorithm: SglangAlgorithm::Gumbel,
-    ///     prf: SglangPrf::MurmurHash3,
-    ///     key: 42,
-    ///     context_window: 2,
-    ///     max_contexts: 4096,
+    ///     algorithm: SglangAlgorithm::Gumbel {
+    ///         prf: SglangPrf::MurmurHash3,
+    ///         key: 42,
+    ///         context_window: 2,
+    ///         max_contexts: 4096,
+    ///     },
     ///     threshold: 0.01,
     /// })).unwrap();
     ///
@@ -383,13 +402,13 @@ mod tests {
         WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
             release: SglangRelease::V1_0_1,
             algorithm: SglangAlgorithm::DualKeyGumbel {
+                prf: SglangPrf::MurmurHash3,
+                key_a: 42,
                 key_b: 0x8000_0000_0000_002B,
                 mixing_probability,
+                context_window: 2,
+                max_contexts: 4096,
             },
-            prf: SglangPrf::MurmurHash3,
-            key: 42,
-            context_window: 2,
-            max_contexts: 4096,
             threshold: 0.01,
         }))
     }

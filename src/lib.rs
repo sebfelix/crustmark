@@ -62,11 +62,12 @@
 //!
 //! let profile = Profile::Sglang(SglangProfile {
 //!     release: SglangRelease::V1_0_1,
-//!     algorithm: SglangAlgorithm::Gumbel,
-//!     prf: SglangPrf::MurmurHash3,
-//!     key: 42,
-//!     context_window: 2,
-//!     max_contexts: 4096,
+//!     algorithm: SglangAlgorithm::Gumbel {
+//!         prf: SglangPrf::MurmurHash3,
+//!         key: 42,
+//!         context_window: 2,
+//!         max_contexts: 4096,
+//!     },
 //!     threshold: 0.01,
 //! });
 //!
@@ -80,7 +81,7 @@
 //!
 //! # SGLang dual-key Aaronson-Gumbel
 //!
-//! Set [`SglangProfile::key`] to key A. Supply key B and the probability of
+//! Supply both keys and the probability of
 //! selecting key A in [`SglangAlgorithm::DualKeyGumbel`]. The detector returns
 //! the combined result across both keys.
 //!
@@ -92,13 +93,13 @@
 //! let profile = Profile::Sglang(SglangProfile {
 //!     release: SglangRelease::V1_0_1,
 //!     algorithm: SglangAlgorithm::DualKeyGumbel {
+//!         prf: SglangPrf::MurmurHash3,
+//!         key_a: 42,
 //!         key_b: 0x8000_0000_0000_002B,
 //!         mixing_probability: 0.5,
+//!         context_window: 2,
+//!         max_contexts: 4096,
 //!     },
-//!     prf: SglangPrf::MurmurHash3,
-//!     key: 42,
-//!     context_window: 2,
-//!     max_contexts: 4096,
 //!     threshold: 0.01,
 //! });
 //!

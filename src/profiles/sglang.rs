@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use super::ResolveError;
 
 /// SGLang releases supported by the profile registry.
@@ -35,47 +33,38 @@ impl SglangRelease {
 /// SGLang watermarking algorithms supported by the registry.
 ///
 /// ```
-/// use crustmark::SglangAlgorithm;
+/// use crustmark::{SglangAlgorithm, SglangPrf};
 ///
-/// assert!("dual_key_gumbel".parse::<SglangAlgorithm>().is_err());
-/// assert_eq!("gumbel".parse(), Ok(SglangAlgorithm::Gumbel));
-/// assert_eq!(SglangAlgorithm::try_from("gumbel"), Ok(SglangAlgorithm::Gumbel));
-/// assert_eq!(SglangAlgorithm::Gumbel.to_string(), "gumbel");
+/// let algorithm = SglangAlgorithm::Gumbel {
+///     prf: SglangPrf::MurmurHash3,
+///     key: 42,
+///     context_window: 4,
+///     max_contexts: 4096,
+/// };
+/// assert_eq!(algorithm.to_string(), "gumbel");
 /// ```
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, strum::Display)]
+#[derive(Debug, Clone, PartialEq, strum::Display)]
 pub enum SglangAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
-    Gumbel,
+    Gumbel {
+        prf: SglangPrf,
+        key: u64,
+        context_window: usize,
+        max_contexts: usize,
+    },
 
     #[strum(serialize = "dual_key_gumbel")]
     /// Dual-key Aaronson-Gumbel selects one key per distinct context.
     DualKeyGumbel {
-        /// Second key. [`SglangProfile::key`] supplies key A.
+        prf: SglangPrf,
+        key_a: u64,
         key_b: u64,
-        /// Probability of selecting key A, strictly between zero and one.
         mixing_probability: f64,
+        context_window: usize,
+        max_contexts: usize,
     },
-}
-
-impl FromStr for SglangAlgorithm {
-    type Err = strum::ParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "gumbel" => Ok(Self::Gumbel),
-            _ => Err(strum::ParseError::VariantNotFound),
-        }
-    }
-}
-
-impl TryFrom<&str> for SglangAlgorithm {
-    type Error = strum::ParseError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        SglangAlgorithm::from_str(value)
-    }
 }
 
 /// SGLang PRFs supported by the registry.
@@ -101,20 +90,12 @@ pub enum SglangSchemeId {
 ///
 /// SGLang scores each distinct context once. Without prompt token IDs,
 /// the first `context_window` generated tokens supply context only.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct SglangProfile {
     /// SGLang release used for generation.
     pub release: SglangRelease,
     /// Watermarking algorithm used during generation.
     pub algorithm: SglangAlgorithm,
-    /// Pseudorandom function used during generation.
-    pub prf: SglangPrf,
-    /// Numeric value of the hexadecimal key configured in SGLang (e.g. `0x2a` is 42).
-    pub key: u64,
-    /// Number of preceding tokens used as context, in `1..=64`. SGLang defaults to 4.
-    pub context_window: usize,
-    /// Maximum number of distinct contexts to score, in `1..=4096`. SGLang defaults to 4096.
-    pub max_contexts: usize,
     /// Maximum p-value Crustmark classifies as watermarked, strictly between zero and one.
     pub threshold: f64,
 }
@@ -126,13 +107,15 @@ impl SglangProfile {
             SglangRelease::V0_5_22
             | SglangRelease::V0_5_23
             | SglangRelease::V1_0_0
-            | SglangRelease::V1_0_1 => match (self.algorithm, self.prf) {
-                (SglangAlgorithm::Gumbel, SglangPrf::MurmurHash3) => {
-                    Ok(SglangSchemeId::GumbelMurmurHash3V1)
-                }
-                (SglangAlgorithm::DualKeyGumbel { .. }, SglangPrf::MurmurHash3) => {
-                    Ok(SglangSchemeId::DualKeyGumbelMurmurHash3V1)
-                }
+            | SglangRelease::V1_0_1 => match &self.algorithm {
+                SglangAlgorithm::Gumbel {
+                    prf: SglangPrf::MurmurHash3,
+                    ..
+                } => Ok(SglangSchemeId::GumbelMurmurHash3V1),
+                SglangAlgorithm::DualKeyGumbel {
+                    prf: SglangPrf::MurmurHash3,
+                    ..
+                } => Ok(SglangSchemeId::DualKeyGumbelMurmurHash3V1),
             },
         }
     }
@@ -140,26 +123,25 @@ impl SglangProfile {
 
 #[cfg(test)]
 mod tests {
-    use super::SglangAlgorithm;
+    use super::{SglangAlgorithm, SglangPrf};
 
     #[test]
-    fn gumbel_parses_by_name() {
-        assert_eq!(
-            "gumbel".parse::<SglangAlgorithm>(),
-            Ok(SglangAlgorithm::Gumbel)
-        );
-        assert_eq!(
-            SglangAlgorithm::try_from("gumbel"),
-            Ok(SglangAlgorithm::Gumbel)
-        );
-    }
-
-    #[test]
-    fn parsing_rejects_missing_parameters_and_unknown_algorithms() {
-        for name in ["dual_key_gumbel", "unknown", ""] {
-            let expected = Err(strum::ParseError::VariantNotFound);
-            assert_eq!(name.parse::<SglangAlgorithm>(), expected, "{name:?}");
-            assert_eq!(SglangAlgorithm::try_from(name), expected, "{name:?}");
-        }
+    fn display_only_includes_algorithm_name() {
+        let gumbel = SglangAlgorithm::Gumbel {
+            prf: SglangPrf::MurmurHash3,
+            key: 42,
+            context_window: 4,
+            max_contexts: 4096,
+        };
+        let dual = SglangAlgorithm::DualKeyGumbel {
+            prf: SglangPrf::MurmurHash3,
+            key_a: 42,
+            key_b: 43,
+            mixing_probability: 0.5,
+            context_window: 4,
+            max_contexts: 4096,
+        };
+        assert_eq!(gumbel.to_string(), "gumbel");
+        assert_eq!(dual.to_string(), "dual_key_gumbel");
     }
 }

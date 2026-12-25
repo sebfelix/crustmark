@@ -54,9 +54,21 @@ fn check_case(release: SglangRelease, algorithm: &str, reference: &Value) {
     let name = reference["name"].as_str().unwrap();
     let case = format!("SGLang {release} {algorithm} {name}");
     let input = &reference["in"];
+    let key = parse_key(&input["key"]);
+    let context_window = serde_json::from_value(input["context_window"].clone()).unwrap();
+    let max_contexts = serde_json::from_value(input["max_contexts"].clone()).unwrap();
     let algorithm = match algorithm {
-        "gumbel" => SglangAlgorithm::Gumbel,
+        "gumbel" => SglangAlgorithm::Gumbel {
+            prf: SglangPrf::MurmurHash3,
+            key,
+            context_window,
+            max_contexts,
+        },
         "dual_key_gumbel" => SglangAlgorithm::DualKeyGumbel {
+            prf: SglangPrf::MurmurHash3,
+            key_a: key,
+            context_window,
+            max_contexts,
             key_b: parse_key(&input["key_b"]),
             mixing_probability: input["mixing_probability"].as_f64().unwrap(),
         },
@@ -65,10 +77,6 @@ fn check_case(release: SglangRelease, algorithm: &str, reference: &Value) {
     let detector = WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
         release,
         algorithm,
-        prf: SglangPrf::MurmurHash3,
-        key: parse_key(&input["key"]),
-        context_window: serde_json::from_value(input["context_window"].clone()).unwrap(),
-        max_contexts: serde_json::from_value(input["max_contexts"].clone()).unwrap(),
         threshold: THRESHOLD,
     }))
     .unwrap();
@@ -103,11 +111,12 @@ fn check_case(release: SglangRelease, algorithm: &str, reference: &Value) {
 fn prompt_alone_does_not_contribute_scores() {
     let detector = WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
         release: SglangRelease::V1_0_1,
-        algorithm: SglangAlgorithm::Gumbel,
-        prf: SglangPrf::MurmurHash3,
-        key: 42,
-        context_window: 2,
-        max_contexts: 4096,
+        algorithm: SglangAlgorithm::Gumbel {
+            prf: SglangPrf::MurmurHash3,
+            key: 42,
+            context_window: 2,
+            max_contexts: 4096,
+        },
         threshold: THRESHOLD,
     }))
     .unwrap();

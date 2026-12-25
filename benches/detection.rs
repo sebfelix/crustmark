@@ -38,10 +38,6 @@ fn sglang_profile(algorithm: SglangAlgorithm) -> Profile {
     Profile::Sglang(SglangProfile {
         release: crustmark::SglangRelease::V1_0_1,
         algorithm,
-        prf: SglangPrf::MurmurHash3,
-        key: 42,
-        context_window: 4,
-        max_contexts: 4096,
         threshold: 0.01,
     })
 }
@@ -53,11 +49,23 @@ fn bench_detection(c: &mut Criterion) {
             "vllm_dual_key_gumbel",
             vllm_profile(VllmAlgorithm::DualKeyGumbel { alpha: 0.1 }),
         ),
-        ("sglang_gumbel", sglang_profile(SglangAlgorithm::Gumbel)),
+        (
+            "sglang_gumbel",
+            sglang_profile(SglangAlgorithm::Gumbel {
+                prf: SglangPrf::MurmurHash3,
+                key: 42,
+                context_window: 4,
+                max_contexts: 4096,
+            }),
+        ),
         (
             "sglang_dual_key_gumbel",
             sglang_profile(SglangAlgorithm::DualKeyGumbel {
+                prf: SglangPrf::MurmurHash3,
+                key_a: 42,
                 key_b: 69,
+                context_window: 4,
+                max_contexts: 4096,
                 mixing_probability: 0.25,
             }),
         ),

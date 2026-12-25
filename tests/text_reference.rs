@@ -66,11 +66,12 @@ fn text_detector_uses_the_supplied_detector_and_tokenizer() {
 fn sglang_tokenizes_prompt_and_completion_separately() {
     let profile = Profile::Sglang(SglangProfile {
         release: SglangRelease::V1_0_1,
-        algorithm: SglangAlgorithm::Gumbel,
-        prf: SglangPrf::MurmurHash3,
-        key: 42,
-        context_window: 2,
-        max_contexts: 4096,
+        algorithm: SglangAlgorithm::Gumbel {
+            prf: SglangPrf::MurmurHash3,
+            key: 42,
+            context_window: 2,
+            max_contexts: 4096,
+        },
         threshold: 0.01,
     });
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
