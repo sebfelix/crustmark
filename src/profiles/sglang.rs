@@ -49,20 +49,30 @@ pub enum SglangAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
     Gumbel {
+        /// Pseudorandom function used during generation.
         prf: SglangPrf,
+        /// Watermark key used during generation.
         key: u64,
+        /// Number of preceding tokens used as context, in `1..=64`. SGLang defaults to 4.
         context_window: usize,
+        /// Maximum number of distinct contexts to score, in `1..=4096`. SGLang defaults to 4096.
         max_contexts: usize,
     },
 
     #[strum(serialize = "dual_key_gumbel")]
     /// Dual-key Aaronson-Gumbel selects one key per distinct context.
     DualKeyGumbel {
+        /// Pseudorandom function used during generation.
         prf: SglangPrf,
+        /// Key A, selected with probability `mixing_probability`.
         key_a: u64,
+        /// Key B, selected with probability `1 - mixing_probability`.
         key_b: u64,
+        /// Probability of selecting key A, strictly between zero and one.
         mixing_probability: f64,
+        /// Number of preceding tokens used as context, in `1..=64`. SGLang defaults to 4.
         context_window: usize,
+        /// Maximum number of distinct contexts to score, in `1..=4096`. SGLang defaults to 4096.
         max_contexts: usize,
     },
 }

@@ -1,4 +1,5 @@
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1};
+use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
 use crate::context::{SglangContextPolicy, VllmContextPolicy};
 use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
@@ -6,7 +7,7 @@ use crate::key_derivation::{
 use crate::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
 use crate::{Profile, ResolveError, philox::philox_word};
-use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile, VllmSchemeId};
+use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -202,25 +203,47 @@ impl WatermarkDetector {
     }
 
     fn from_vllm_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
-        let algorithm = match profile.resolve()? {
-            VllmSchemeId::GumbelPhiloxV1 => VllmDetectorKind::Gumbel { key: profile.key },
-            VllmSchemeId::DualKeyGumbelPhiloxV1 => {
-                let VllmAlgorithm::DualKeyGumbel { alpha } = profile.algorithm else {
-                    return Err(ResolveError::UnsupportedProfile.into());
-                };
-                VllmDetectorKind::DualKeyGumbel {
-                    key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, profile.key),
-                    key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, profile.key),
-                    alpha,
-                }
-            }
-        };
+        let (algorithm, context_width, deduplicate_contexts) =
+            match (profile.resolve()?, &profile.algorithm) {
+                (
+                    GumbelPhiloxV1,
+                    VllmAlgorithm::Gumbel {
+                        key,
+                        context_width,
+                        deduplicate_contexts,
+                        ..
+                    },
+                ) => (
+                    VllmDetectorKind::Gumbel { key: *key },
+                    context_width,
+                    deduplicate_contexts,
+                ),
+                (
+                    DualKeyGumbelPhiloxV1,
+                    VllmAlgorithm::DualKeyGumbel {
+                        key,
+                        alpha,
+                        context_width,
+                        deduplicate_contexts,
+                        ..
+                    },
+                ) => (
+                    VllmDetectorKind::DualKeyGumbel {
+                        key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, *key),
+                        key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, *key),
+                        alpha: *alpha,
+                    },
+                    context_width,
+                    deduplicate_contexts,
+                ),
+                _ => return Err(ResolveError::UnsupportedProfile.into()),
+            };
 
         let kind = DetectorKind::Vllm {
             algorithm,
             context: VllmContextPolicy {
-                context_width: profile.context_width,
-                deduplicate_contexts: profile.deduplicate_contexts,
+                context_width: *context_width,
+                deduplicate_contexts: *deduplicate_contexts,
             },
         };
 
@@ -453,14 +476,20 @@ mod tests {
         assert_eq!(score(coin + 1.0), key_score(42));
     }
 
-    fn dual_key_profile(alpha: f64) -> VllmProfile {
+    fn dual_key_profile(
+        alpha: f64,
+        context_width: usize,
+        deduplicate_contexts: bool,
+    ) -> VllmProfile {
         VllmProfile {
             release: VllmRelease::V0_35_0,
-            algorithm: VllmAlgorithm::DualKeyGumbel { alpha },
-            prf: VllmPrf::Philox,
-            key: 42,
-            context_width: 2,
-            deduplicate_contexts: true,
+            algorithm: VllmAlgorithm::DualKeyGumbel {
+                prf: VllmPrf::Philox,
+                key: 42,
+                alpha,
+                context_width,
+                deduplicate_contexts,
+            },
             threshold: 0.01,
         }
     }
@@ -477,7 +506,8 @@ mod tests {
             (1.0, 3.6510615232720713, 0.6966479006609824),
         ] {
             let detector =
-                WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))).unwrap();
+                WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha, 2, true)))
+                    .unwrap();
             let result = detector.detect(&[7, 11, 13, 7, 11, 17]);
             assert_eq!(result.num_scored_tokens, 5, "alpha={alpha}");
             assert!(
@@ -496,11 +526,7 @@ mod tests {
     fn dual_key_scales_score_for_fractional_gamma_shape() {
         // vLLM 0.35.0 long_repeated_all_scored_alpha_0.8. Omitting the score
         // scaling changes the decision at the 0.01 threshold.
-        let profile = Profile::Vllm(VllmProfile {
-            context_width: 4,
-            deduplicate_contexts: false,
-            ..dual_key_profile(0.8)
-        });
+        let profile = Profile::Vllm(dual_key_profile(0.8, 4, false));
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
         let result = detector.detect(&[7, 11, 13, 17, 19, 23, 29, 31].repeat(10));
         let score = 112.06080745374041;
@@ -516,7 +542,9 @@ mod tests {
         for alpha in [-0.1, 1.1, f64::NAN, f64::NEG_INFINITY, f64::INFINITY] {
             assert!(
                 matches!(
-                    WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))),
+                    WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(
+                        alpha, 2, true
+                    ))),
                     Err(BuildError::Config(ConfigError::InvalidAlpha))
                 ),
                 "alpha={alpha}"

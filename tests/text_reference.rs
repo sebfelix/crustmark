@@ -1,8 +1,4 @@
-use crustmark::{
-    Profile,
-    VllmAlgorithm::{self, Gumbel},
-    VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
-};
+use crustmark::{Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector};
 
 #[cfg(feature = "text")]
 use crustmark::{
@@ -15,11 +11,12 @@ use crustmark::{TextBuildError, TokenizerSpec};
 fn profile(key: u64, context_width: usize, threshold: f64) -> VllmProfile {
     VllmProfile {
         release: VllmRelease::V0_35_0,
-        algorithm: VllmAlgorithm::Gumbel,
-        prf: VllmPrf::Philox,
-        key,
-        context_width,
-        deduplicate_contexts: true,
+        algorithm: VllmAlgorithm::Gumbel {
+            prf: VllmPrf::Philox,
+            key,
+            context_width,
+            deduplicate_contexts: true,
+        },
         threshold,
     }
 }
@@ -100,11 +97,19 @@ fn sglang_tokenizes_prompt_and_completion_separately() {
 #[cfg(feature = "text")]
 #[test]
 fn vllm_text_scoring_ignores_prompt() {
-    for algorithm in [Gumbel, VllmAlgorithm::DualKeyGumbel { alpha: 0.5 }] {
-        let profile = Profile::Vllm(VllmProfile {
-            algorithm,
-            ..profile(42, 2, 0.01)
-        });
+    let dual = VllmProfile {
+        release: VllmRelease::V0_35_0,
+        algorithm: VllmAlgorithm::DualKeyGumbel {
+            prf: VllmPrf::Philox,
+            key: 42,
+            alpha: 0.5,
+            context_width: 2,
+            deduplicate_contexts: true,
+        },
+        threshold: 0.01,
+    };
+    for settings in [profile(42, 2, 0.01), dual] {
+        let profile = Profile::Vllm(settings);
         let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
         let detector = TextDetector::from_profile(&profile, tokenizer).unwrap();
         assert_same_detection(
@@ -123,22 +128,25 @@ const DUAL_KEY_GENERATED: &str =
     include_str!("text_fixtures/vllm/0.35.0/dual_key_gumbel_qwen3_0_6b_generated.json");
 
 fn reference_profile(fixture: &serde_json::Value, input: &serde_json::Value) -> VllmProfile {
-    let algorithm = match fixture["algorithm"].as_str().unwrap() {
-        "gumbel" => Gumbel,
-        "dual_key_gumbel" => VllmAlgorithm::DualKeyGumbel {
-            alpha: input["alpha"].as_f64().unwrap(),
-        },
-        name => panic!("Unknown algorithm {name}"),
-    };
     assert_eq!(input["prf"], "philox");
     assert_eq!(input["deduplicate_contexts"], true);
-    VllmProfile {
-        algorithm,
-        ..profile(
-            input["key"].as_u64().unwrap(),
-            usize::try_from(input["context_width"].as_u64().unwrap()).unwrap(),
-            input["p_value_threshold"].as_f64().unwrap(),
-        )
+    let key = input["key"].as_u64().unwrap();
+    let context_width = usize::try_from(input["context_width"].as_u64().unwrap()).unwrap();
+    let threshold = input["p_value_threshold"].as_f64().unwrap();
+    match fixture["algorithm"].as_str().unwrap() {
+        "gumbel" => profile(key, context_width, threshold),
+        "dual_key_gumbel" => VllmProfile {
+            release: VllmRelease::V0_35_0,
+            algorithm: VllmAlgorithm::DualKeyGumbel {
+                prf: VllmPrf::Philox,
+                key,
+                context_width,
+                deduplicate_contexts: true,
+                alpha: input["alpha"].as_f64().unwrap(),
+            },
+            threshold,
+        },
+        name => panic!("Unknown algorithm {name}"),
     }
 }
 
@@ -163,7 +171,7 @@ fn assert_detection(
     let expected = output["p_value"].as_f64().unwrap();
     // Match the general Gamma tolerance used by the token fixtures.
     let tolerance = match profile.algorithm {
-        VllmAlgorithm::DualKeyGumbel { alpha } if !matches!(alpha, 0.0 | 0.5 | 1.0) => 2e-9,
+        VllmAlgorithm::DualKeyGumbel { alpha, .. } if !matches!(alpha, 0.0 | 0.5 | 1.0) => 2e-9,
         _ => 1e-12,
     };
     assert_eq_rel(result.p_value, expected, tolerance);
@@ -206,7 +214,7 @@ fn check_generated(fixture: &serde_json::Value, marked: bool) {
     let mut ids: Vec<u32> = serde_json::from_value(input["token_ids"].clone()).unwrap();
     assert!(ids.len() >= 200);
     let profile = reference_profile(fixture, input);
-    let detector = WatermarkDetector::from_profile(&Profile::Vllm(profile)).unwrap();
+    let detector = WatermarkDetector::from_profile(&Profile::Vllm(profile.clone())).unwrap();
     let content = detector.detect(&ids);
     assert_detection(&content, &reference["out"], &profile);
     assert_eq!(content.is_watermarked, marked);
@@ -219,8 +227,10 @@ fn check_generated(fixture: &serde_json::Value, marked: bool) {
             .find(|r| r["name"] == "wrong_key_43")
             .unwrap();
         assert_eq!(alternate["key"], 43);
-        let wrong_profile = VllmProfile { key: 43, ..profile };
-        let wrong = WatermarkDetector::from_profile(&Profile::Vllm(wrong_profile))
+        let mut wrong_input = input.clone();
+        wrong_input["key"] = alternate["key"].clone();
+        let wrong_profile = reference_profile(fixture, &wrong_input);
+        let wrong = WatermarkDetector::from_profile(&Profile::Vllm(wrong_profile.clone()))
             .unwrap()
             .detect(&ids);
         assert_detection(&wrong, &alternate["out"], &wrong_profile);
@@ -309,7 +319,7 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
     // Exercise the Hub constructor once, then reuse a loaded tokenizer across profiles.
     let first = &fixtures[0]["references"][0];
     let profile = reference_profile(&fixtures[0], &first["in"]);
-    let detector = TextDetector::from_spec(&Profile::Vllm(profile), &spec).unwrap();
+    let detector = TextDetector::from_spec(&Profile::Vllm(profile.clone()), &spec).unwrap();
     let result = detector
         .detect_text(first["in"]["text"].as_str().unwrap())
         .unwrap();
@@ -330,7 +340,8 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
             let input = &reference["in"];
             let profile = reference_profile(fixture, input);
             let detector =
-                TextDetector::from_profile(&Profile::Vllm(profile), tokenizer.clone()).unwrap();
+                TextDetector::from_profile(&Profile::Vllm(profile.clone()), tokenizer.clone())
+                    .unwrap();
 
             let text = input["text"].as_str().unwrap();
             let expected_ids: Vec<u32> = input["token_ids"]

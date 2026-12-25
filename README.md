@@ -40,11 +40,13 @@ use crustmark::{
 
 let profile = Profile::Vllm(VllmProfile {
     release: VllmRelease::V0_35_0,
-    algorithm: VllmAlgorithm::DualKeyGumbel { alpha: 0.1 },
-    prf: VllmPrf::Philox,
-    key: 42,
-    context_width: 2,
-    deduplicate_contexts: true,
+    algorithm: VllmAlgorithm::DualKeyGumbel {
+        prf: VllmPrf::Philox,
+        key: 42,
+        alpha: 0.1,
+        context_width: 2,
+        deduplicate_contexts: true,
+    },
     threshold: 0.01,
 });
 
@@ -76,11 +78,12 @@ use crustmark::{
 
 let profile = Profile::Sglang(SglangProfile {
     release: SglangRelease::V1_0_1,
-    algorithm: SglangAlgorithm::Gumbel,
-    prf: SglangPrf::MurmurHash3,
-    key: 42,
-    context_window: 2,
-    max_contexts: 4096,
+    algorithm: SglangAlgorithm::Gumbel {
+        prf: SglangPrf::MurmurHash3,
+        key: 42,
+        context_window: 2,
+        max_contexts: 4096,
+    },
     threshold: 0.01,
 });
 
@@ -94,7 +97,7 @@ assert_eq!(detector.detect(&completion).num_scored_tokens, 3);
 
 ### SGLang dual-key detection
 
-Supply both keys from the deployment. Set `key` to key A and `key_b` to key B.
+Supply both keys from the deployment. Set `key_a` to key A and `key_b` to key B.
 For each distinct context, SGLang selects one key. The probability of choosing
 key A is controlled by `mixing_probability`, which must be strictly between 0 and 1.
 
@@ -109,13 +112,13 @@ use crustmark::{
 let profile = Profile::Sglang(SglangProfile {
     release: SglangRelease::V1_0_1,
     algorithm: SglangAlgorithm::DualKeyGumbel {
+        prf: SglangPrf::MurmurHash3,
+        key_a: 42,
         key_b: 0x8000_0000_0000_002B,
         mixing_probability: 0.5,
+        context_window: 2,
+        max_contexts: 4096,
     },
-    prf: SglangPrf::MurmurHash3,
-    key: 42,
-    context_window: 2,
-    max_contexts: 4096,
     threshold: 0.01,
 });
 

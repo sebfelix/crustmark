@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use super::ResolveError;
 
 /// vLLM releases supported by the profile registry.
@@ -42,51 +40,53 @@ impl VllmRelease {
 
 /// vLLM watermarking algorithms supported by the registry.
 ///
-/// Display prints only the vLLM algorithm name. Parsing accepts `"gumbel"`.
-/// Construct [`Self::DualKeyGumbel`] explicitly because its name omits `alpha`.
+/// Display prints only the algorithm name. Construct each variant with the
+/// settings used during generation.
 ///
 /// ```
-/// use crustmark::VllmAlgorithm;
+/// use crustmark::{VllmAlgorithm, VllmPrf};
 ///
-/// let algorithm = VllmAlgorithm::DualKeyGumbel { alpha: 0.2 };
+/// let algorithm = VllmAlgorithm::DualKeyGumbel {
+///     prf: VllmPrf::Philox,
+///     key: 42,
+///     alpha: 0.2,
+///     context_width: 4,
+///     deduplicate_contexts: true,
+/// };
 /// assert_eq!(algorithm.to_string(), "dual_key_gumbel");
-/// assert!("dual_key_gumbel".parse::<VllmAlgorithm>().is_err());
-/// assert_eq!("gumbel".parse(), Ok(VllmAlgorithm::Gumbel));
 /// ```
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, strum::Display)]
+#[derive(Debug, Clone, PartialEq, strum::Display)]
 pub enum VllmAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
-    Gumbel,
+    Gumbel {
+        /// Pseudorandom function used during generation.
+        prf: VllmPrf,
+        /// Watermark key used during generation.
+        key: u64,
+        /// Number of preceding token IDs used as context. Must be positive.
+        context_width: usize,
+        /// Whether to score each distinct context only once.
+        deduplicate_contexts: bool,
+    },
 
     #[strum(serialize = "dual_key_gumbel")]
-    /// Dual-key Gumbel-max using two keys derived from [`VllmProfile::key`].
+    /// Dual-key Gumbel-max using two keys derived from the master key.
     DualKeyGumbel {
+        /// Pseudorandom function used during generation.
+        prf: VllmPrf,
+        /// Master key from which both watermark keys are derived.
+        key: u64,
         /// Weight of key B in `0.0..=1.0`. Key A receives `1 - alpha`.
         /// The vLLM detector defaults to 0.2 in 0.30.0–0.31.0 and 0.1 in
         /// 0.32.0–0.35.0. Crustmark requires an explicit value.
         alpha: f64,
+        /// Number of preceding token IDs used as context. Must be positive.
+        context_width: usize,
+        /// Whether to score each distinct context only once.
+        deduplicate_contexts: bool,
     },
-}
-
-impl FromStr for VllmAlgorithm {
-    type Err = strum::ParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "gumbel" => Ok(VllmAlgorithm::Gumbel),
-            _ => Err(strum::ParseError::VariantNotFound),
-        }
-    }
-}
-
-impl TryFrom<&str> for VllmAlgorithm {
-    type Error = strum::ParseError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        VllmAlgorithm::from_str(value)
-    }
 }
 
 /// vLLM PRFs supported by the registry.
@@ -111,21 +111,12 @@ pub enum VllmSchemeId {
 /// Settings needed to match a vLLM watermarking deployment.
 ///
 /// The release, algorithm, PRF, key, and context settings must match generation.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct VllmProfile {
     /// Inference engine and release.
     pub release: VllmRelease,
     /// Watermarking algorithm used during generation.
     pub algorithm: VllmAlgorithm,
-    /// Pseudorandom function used by the algorithm.
-    pub prf: VllmPrf,
-    /// Configured watermark key. For [`VllmAlgorithm::DualKeyGumbel`],
-    /// supply the master key before key derivation.
-    pub key: u64,
-    /// Number of preceding token IDs used as context; must be positive.
-    pub context_width: usize,
-    /// Whether repeated contexts are scored only once.
-    pub deduplicate_contexts: bool,
     /// Maximum p-value classified as watermarked; must be strictly between 0 and 1.
     pub threshold: f64,
 }
@@ -139,11 +130,15 @@ impl VllmProfile {
             | VllmRelease::V0_32_0
             | VllmRelease::V0_33_0
             | VllmRelease::V0_34_0
-            | VllmRelease::V0_35_0 => match (self.algorithm, self.prf) {
-                (VllmAlgorithm::Gumbel, VllmPrf::Philox) => Ok(VllmSchemeId::GumbelPhiloxV1),
-                (VllmAlgorithm::DualKeyGumbel { .. }, VllmPrf::Philox) => {
-                    Ok(VllmSchemeId::DualKeyGumbelPhiloxV1)
-                }
+            | VllmRelease::V0_35_0 => match &self.algorithm {
+                VllmAlgorithm::Gumbel {
+                    prf: VllmPrf::Philox,
+                    ..
+                } => Ok(VllmSchemeId::GumbelPhiloxV1),
+                VllmAlgorithm::DualKeyGumbel {
+                    prf: VllmPrf::Philox,
+                    ..
+                } => Ok(VllmSchemeId::DualKeyGumbelPhiloxV1),
             },
         }
     }
@@ -154,18 +149,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gumbel_parses_by_name() {
-        assert_eq!("gumbel".parse::<VllmAlgorithm>(), Ok(VllmAlgorithm::Gumbel));
-        assert_eq!(VllmAlgorithm::try_from("gumbel"), Ok(VllmAlgorithm::Gumbel));
-    }
-
-    #[test]
-    fn parsing_rejects_missing_alpha_and_unknown_algorithms() {
-        for name in ["dual_key_gumbel", "unknown", ""] {
-            let expected = Err(strum::ParseError::VariantNotFound);
-            assert_eq!(name.parse::<VllmAlgorithm>(), expected, "{name:?}");
-            assert_eq!(VllmAlgorithm::try_from(name), expected, "{name:?}");
-        }
+    fn display_only_includes_algorithm_name() {
+        let gumbel = VllmAlgorithm::Gumbel {
+            prf: VllmPrf::Philox,
+            key: 42,
+            context_width: 2,
+            deduplicate_contexts: true,
+        };
+        let dual = VllmAlgorithm::DualKeyGumbel {
+            prf: VllmPrf::Philox,
+            key: 42,
+            alpha: 0.1,
+            context_width: 2,
+            deduplicate_contexts: true,
+        };
+        assert_eq!(gumbel.to_string(), "gumbel");
+        assert_eq!(dual.to_string(), "dual_key_gumbel");
     }
 
     #[test]
@@ -181,11 +180,13 @@ mod tests {
             for alpha in [0.0, 0.1, 0.2, 0.5, 0.8, 1.0] {
                 let profile = VllmProfile {
                     release,
-                    algorithm: VllmAlgorithm::DualKeyGumbel { alpha },
-                    prf: VllmPrf::Philox,
-                    key: 42,
-                    context_width: 2,
-                    deduplicate_contexts: true,
+                    algorithm: VllmAlgorithm::DualKeyGumbel {
+                        prf: VllmPrf::Philox,
+                        key: 42,
+                        alpha,
+                        context_width: 2,
+                        deduplicate_contexts: true,
+                    },
                     threshold: 0.01,
                 };
                 assert_eq!(

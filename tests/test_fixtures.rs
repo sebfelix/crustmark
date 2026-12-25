@@ -153,17 +153,30 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         let prf = input["prf"].as_str().unwrap().parse::<VllmPrf>().unwrap();
         assert_eq!(prf, expected.prf, "{}", path.display());
 
+        let key = input["key"].as_u64().unwrap();
+        let context_width = usize::try_from(input["context_width"].as_u64().unwrap()).unwrap();
+        let deduplicate_contexts = input["deduplicate_contexts"].as_bool().unwrap();
         let algorithm = match algorithm {
+            "gumbel" => VllmAlgorithm::Gumbel {
+                prf,
+                key,
+                context_width,
+                deduplicate_contexts,
+            },
             "dual_key_gumbel" => VllmAlgorithm::DualKeyGumbel {
+                prf,
+                key,
+                context_width,
+                deduplicate_contexts,
                 alpha: input
                     .get("alpha")
                     .and_then(serde_json::Value::as_f64)
                     .unwrap_or_else(|| panic!("Missing or invalid alpha in {case}")),
             },
-            name => name.parse::<VllmAlgorithm>().unwrap(),
+            name => panic!("Unknown algorithm {name} in {case}"),
         };
         let p_value_tol = match algorithm {
-            VllmAlgorithm::DualKeyGumbel { alpha } if !matches!(alpha, 0.0 | 0.5 | 1.0) => {
+            VllmAlgorithm::DualKeyGumbel { alpha, .. } if !matches!(alpha, 0.0 | 0.5 | 1.0) => {
                 GENERAL_GAMMA_REL_TOL
             }
             _ => REL_TOL,
@@ -172,10 +185,6 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         let profile = Profile::Vllm(VllmProfile {
             release,
             algorithm,
-            prf,
-            key: input["key"].as_u64().unwrap(),
-            context_width: usize::try_from(input["context_width"].as_u64().unwrap()).unwrap(),
-            deduplicate_contexts: input["deduplicate_contexts"].as_bool().unwrap(),
             threshold: input["p_value_threshold"].as_f64().unwrap(),
         });
         assert_eq!(resolve(&profile).unwrap(), expected.scheme, "{case}");

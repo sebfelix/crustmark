@@ -111,26 +111,27 @@ mod tests {
 
     #[test]
     fn test_resolve_profiles() {
-        let valid_vllm_gumbel_v1 = VllmProfile {
-            release: VllmRelease::V0_35_0,
-            algorithm: Gumbel,
-            prf: Philox,
-            key: 42,
-            context_width: 2,
-            deduplicate_contexts: true,
+        let release = VllmRelease::V0_35_0;
+        let profile = VllmProfile {
+            release,
+            algorithm: Gumbel {
+                prf: Philox,
+                key: 42,
+                context_width: 2,
+                deduplicate_contexts: true,
+            },
             threshold: 0.01,
         };
+        let invalid_threshold = VllmProfile {
+            threshold: 0.0,
+            ..profile.clone()
+        };
+        let profile = Profile::Vllm(profile);
+        assert_eq!(profile.commit(), release.commit());
         assert_eq!(
-            Profile::Vllm(valid_vllm_gumbel_v1).commit(),
-            valid_vllm_gumbel_v1.release.commit()
-        );
-        assert_eq!(
-            resolve(&Profile::Vllm(valid_vllm_gumbel_v1)),
+            resolve(&profile),
             Ok(SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1))
         );
-
-        let mut invalid_threshold = valid_vllm_gumbel_v1;
-        invalid_threshold.threshold = 0.0;
 
         assert!(matches!(
             WatermarkDetector::from_profile(&Profile::Vllm(invalid_threshold)),

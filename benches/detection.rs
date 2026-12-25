@@ -26,10 +26,6 @@ fn vllm_profile(algorithm: VllmAlgorithm) -> Profile {
     Profile::Vllm(VllmProfile {
         release: VllmRelease::V0_35_0,
         algorithm,
-        prf: VllmPrf::Philox,
-        key: 42,
-        context_width: 4,
-        deduplicate_contexts: true,
         threshold: 0.01,
     })
 }
@@ -44,10 +40,24 @@ fn sglang_profile(algorithm: SglangAlgorithm) -> Profile {
 
 fn bench_detection(c: &mut Criterion) {
     let profiles = [
-        ("vllm_gumbel", vllm_profile(VllmAlgorithm::Gumbel)),
+        (
+            "vllm_gumbel",
+            vllm_profile(VllmAlgorithm::Gumbel {
+                prf: VllmPrf::Philox,
+                key: 42,
+                context_width: 4,
+                deduplicate_contexts: true,
+            }),
+        ),
         (
             "vllm_dual_key_gumbel",
-            vllm_profile(VllmAlgorithm::DualKeyGumbel { alpha: 0.1 }),
+            vllm_profile(VllmAlgorithm::DualKeyGumbel {
+                prf: VllmPrf::Philox,
+                key: 42,
+                context_width: 4,
+                deduplicate_contexts: true,
+                alpha: 0.1,
+            }),
         ),
         (
             "sglang_gumbel",

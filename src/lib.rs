@@ -29,11 +29,13 @@
 //!
 //! let profile = Profile::Vllm(VllmProfile {
 //!     release: VllmRelease::V0_35_0,
-//!     algorithm: VllmAlgorithm::DualKeyGumbel { alpha: 0.1 },
-//!     prf: VllmPrf::Philox,
-//!     key: 42,
-//!     context_width: 2,
-//!     deduplicate_contexts: true,
+//!     algorithm: VllmAlgorithm::DualKeyGumbel {
+//!         prf: VllmPrf::Philox,
+//!         key: 42,
+//!         alpha: 0.1,
+//!         context_width: 2,
+//!         deduplicate_contexts: true,
+//!     },
 //!     threshold: 0.01,
 //! });
 //! let detector = WatermarkDetector::from_profile(&profile)?;
