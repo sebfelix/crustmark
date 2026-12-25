@@ -111,6 +111,33 @@
 //! assert_eq!(result.num_scored_tokens, 5);
 //! assert!((result.p_value - 0.012278659659362416).abs() < 1e-12);
 //! ```
+//!
+//! # SGLang SynthID
+//!
+//! Supply the layer keys in generation order. SynthID ignores the prompt.
+//! In this example the final token repeats a recent context. The remaining
+//! six positions yield six ones across twelve bits.
+//!
+//! ```rust
+//! use crustmark::{Profile, SglangAlgorithm, SglangProfile, SglangRelease, WatermarkDetector};
+//!
+//! let profile = Profile::Sglang(SglangProfile {
+//!     release: SglangRelease::V1_0_1,
+//!     algorithm: SglangAlgorithm::SynthId {
+//!         keys: vec![1, 2],
+//!         ngram_len: 3,
+//!         context_history_size: 4,
+//!         skip_first_ngram_calls: false,
+//!     },
+//!     threshold: 0.01,
+//! });
+//! let detector = WatermarkDetector::from_profile(&profile).unwrap();
+//! let result = detector.detect(&[2, 1, 7, 8, 7, 8, 9]);
+//! assert_eq!(result.num_scored_tokens, 6);
+//! assert_eq!(result.score, 6.0);
+//! assert!((result.p_value - 2510.0 / 4096.0).abs() < 1e-12);
+//! assert!(!result.is_watermarked);
+//! ```
 
 #![warn(missing_docs)]
 

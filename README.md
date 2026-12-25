@@ -6,6 +6,7 @@ Crustmark detects watermarks in token IDs or text from two inference engines.
 | --- | --- | --- | --- |
 | vLLM | 0.30.0–0.35.0 | Gumbel-max and dual-key Gumbel-max | Philox |
 | SGLang | 0.5.22, 0.5.23, 1.0.0, 1.0.1 | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
+| SGLang | 1.0.1 | SynthID (`synthid`) | SynthID 64-bit hash |
 
 See the [compatibility matrix](docs/compatibility.md) for verified releases and numerical tolerances.
 
@@ -63,6 +64,8 @@ For single-key Gumbel-max, use `VllmAlgorithm::Gumbel`.
 Run `cargo run --example basic` for a [single-key example](examples/basic.rs).
 
 ## Detect a watermark in SGLang token IDs
+
+### SGLang single-key Aaronson-Gumbel
 
 Pass the completion first and the original prompt separately. Even a short prompt lets
 SGLang score the first completion token. Without a prompt, the first `context_window`
@@ -129,10 +132,44 @@ assert_eq!(result.num_scored_tokens, 5);
 assert!((result.p_value - 0.012278659659362416).abs() < 1e-12);
 ```
 
+### SGLang SynthID
+
+Pass only generated token IDs. SynthID starts with a zero-filled context and
+ignores the prompt. Match the deployment's key order, n-gram length, history
+size and initial skip setting. The keys below are public test values from the
+[synthetic reference cases](tests/fixtures/sglang/1.0.1/synthid.json).
+
+```rust
+use crustmark::{Profile, SglangAlgorithm, SglangProfile, SglangRelease, WatermarkDetector};
+
+let profile = Profile::Sglang(SglangProfile {
+    release: SglangRelease::V1_0_1,
+    algorithm: SglangAlgorithm::SynthId {
+        keys: vec![1, 2],
+        ngram_len: 3,
+        context_history_size: 4,
+        skip_first_ngram_calls: false,
+    },
+    threshold: 0.01,
+});
+let detector = WatermarkDetector::from_profile(&profile).unwrap();
+let result = detector.detect(&[2, 1, 7, 8, 7, 8, 9]);
+assert_eq!(result.num_scored_tokens, 6);
+assert_eq!(result.score, 6.0);
+assert!((result.p_value - 2510.0 / 4096.0).abs() < 1e-12);
+assert!(!result.is_watermarked);
+```
+
+The final token repeats the context `[7, 8]` and is skipped. The score counts
+ones across both keys at the six scored positions. Crustmark computes a
+one-sided binomial p-value. Repeated n-grams outside the history window can
+violate the independence assumption. See [SynthID compatibility](docs/compatibility.md#synthid)
+for the scope of verification.
+
 ## Detect a watermark in text
 
 Use `TextDetector::detect_text` with the same tokenizer and revision used for generation.
-For SGLang, call `detect_text_with_prompt(completion, prompt)` when the prompt is available.
+For SGLang Gumbel, call `detect_text_with_prompt(completion, prompt)` when the prompt is available.
 The [text example](examples/tokenize.rs) loads a pinned Hugging Face tokenizer with
 `TextDetector::from_spec`. It accepts the same `Profile` as the token detector.
 When the original token IDs are available, use them directly. Re-encoding visible
@@ -140,31 +177,33 @@ text can omit a terminal token or change token boundaries.
 
 ## Benchmarks
 
-Run all 28 [Criterion benchmarks](benches/detection.rs) from the repository root.
+Run all 35 [Criterion benchmarks](benches/detection.rs) from the repository root.
 The suite uses stored token IDs and requires no tokenizer or model download.
 
 ```sh
 cargo bench --locked --no-default-features --bench detection
 ```
 
-To run only the four Qwen cases, append `-- qwen` to the command.
+To run only the five Qwen cases, append `-- qwen` to the command.
 Open `target/criterion/report/index.html` to explore the results.
 
 | Scenario | Input tokens | Input sequence |
 | --- | --- | --- |
-| `unique` | 100, 1,000, 4,096 | Consecutive IDs starting at zero, with a distinct context at every position |
+| `unique` | 100, 1,000, 4,096 | Consecutive IDs starting at zero |
 | `repeated` | 100, 1,000, 4,096 | IDs 0 through 15 repeated cyclically to exercise context deduplication |
 | `qwen` | 400 | The unmarked essay from the [Qwen3-0.6B fixture](tests/text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json) |
 
 Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0 and
-SGLang 1.0.1. Criterion times one `WatermarkDetector::detect` call without a
+SGLang 1.0.1, plus SGLang SynthID with eight keys. Criterion times one `WatermarkDetector::detect` call without a
 prompt. Detector construction, JSON parsing and input preparation happen
 outside the timed loop.
 
 Throughput counts all input tokens, including those skipped during scoring.
-Both engines use four-token contexts and score each distinct context once.
+All profiles use four-token contexts. Gumbel scores each distinct context once.
 For `repeated`, vLLM scores 20 positions including four with padding.
-SGLang uses the first four tokens as context only and scores 16 positions.
+SGLang Gumbel uses the first four tokens as context only and scores 16 positions.
+SynthID starts with four zeros and retains 1,024 context hashes. The first
+input token is zero, so the first two positions share the same context.
 
 CI compiles the benchmarks without running them. For performance comparisons,
 run both revisions on the same machine under similar load.

@@ -240,7 +240,9 @@ impl WatermarkDetector {
     /// Returns [`BuildError::Resolve`] for an unsupported scheme or
     /// [`BuildError::Config`] for invalid settings. The context width must
     /// be positive and the threshold strictly between zero and one.
-    /// SGLang requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
+    /// SGLang Gumbel requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
+    /// SGLang SynthID requires 1 to 64 distinct keys, `ngram_len` in `2..=17`
+    /// and `context_history_size` in `1..=2048`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
@@ -484,6 +486,38 @@ impl WatermarkDetector {
 mod tests {
     use super::*;
     use crate::{SglangPrf, SglangRelease, VllmPrf, VllmProfile, VllmRelease};
+
+    #[test]
+    fn synthid_rejects_invalid_settings() {
+        use ConfigError::{
+            DuplicateSynthIdKeys, InvalidNumberOfSynthIdKeys, InvalidSynthIdContextHistorySize,
+            InvalidSynthIdNgramLen,
+        };
+        for (keys, ngram_len, context_history_size, expected) in [
+            (vec![], 5, 1024, InvalidNumberOfSynthIdKeys),
+            ((0..65).collect(), 5, 1024, InvalidNumberOfSynthIdKeys),
+            (vec![-1, 0, -1], 5, 1024, DuplicateSynthIdKeys),
+            (vec![1], 1, 1024, InvalidSynthIdNgramLen),
+            (vec![1], 18, 1024, InvalidSynthIdNgramLen),
+            (vec![1], 5, 0, InvalidSynthIdContextHistorySize),
+            (vec![1], 5, 2049, InvalidSynthIdContextHistorySize),
+        ] {
+            let profile = Profile::Sglang(SglangProfile {
+                release: SglangRelease::V1_0_1,
+                algorithm: SglangAlgorithm::SynthId {
+                    keys,
+                    ngram_len,
+                    context_history_size,
+                    skip_first_ngram_calls: false,
+                },
+                threshold: 0.01,
+            });
+            assert_eq!(
+                WatermarkDetector::from_profile(&profile).err(),
+                Some(BuildError::Config(expected))
+            );
+        }
+    }
 
     fn sglang_dual_detector(mixing_probability: f64) -> Result<WatermarkDetector, BuildError> {
         WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {

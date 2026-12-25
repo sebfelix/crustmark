@@ -46,7 +46,7 @@ value. It selects key A for values below `floor(mixing_probability * 2^32)` and
 key B otherwise. Crustmark exposes the combined statistics. The fixtures also
 retain SGLang's per-key statistics for reference.
 
-The [SGLang tests](../tests/sglang_reference.rs) compare the count, score and p-value
+The [SGLang Gumbel tests](../tests/sglang_reference.rs) compare the count, score and p-value
 with the `combined` result of SGLang's `detect_tokens`. SGLang reports no threshold
 decision, so the tests derive it from the reference p-value using `p <= 0.01`.
 For `default_limit` (4096 contexts), the measured relative p-value differences
@@ -63,19 +63,38 @@ releases. Only the p-value in this case allows a relative tolerance of `1e-11`.
 | 0.5.23 | `dual_key_gumbel` | `MurmurHash3` | `SglangSchemeId::DualKeyGumbelMurmurHash3V1` | [`297e54f`](https://github.com/sgl-project/sglang/commit/297e54fd105e974cdf401e5b4d20253a22c16f90) | [20 cases](../tests/fixtures/sglang/0.5.23/dual_key_gumbel.json) | Verified |
 | 1.0.0 | `dual_key_gumbel` | `MurmurHash3` | `SglangSchemeId::DualKeyGumbelMurmurHash3V1` | [`168f85b`](https://github.com/sgl-project/sglang/commit/168f85b3a1d85935da845cef2dd7fdd777329db1) | [20 cases](../tests/fixtures/sglang/1.0.0/dual_key_gumbel.json) | Verified |
 | 1.0.1 | `dual_key_gumbel` | `MurmurHash3` | `SglangSchemeId::DualKeyGumbelMurmurHash3V1` | [`48602b7`](https://github.com/sgl-project/sglang/commit/48602b700b00aab999a28a1925c8012bec4c604a) | [20 cases](../tests/fixtures/sglang/1.0.1/dual_key_gumbel.json) | Verified |
+| 1.0.1 | `synthid` | SynthID 64-bit hash | `SglangSchemeId::SynthIdV1` | [`48602b7`](https://github.com/sgl-project/sglang/commit/48602b700b00aab999a28a1925c8012bec4c604a) | [11 cases](../tests/fixtures/sglang/1.0.1/synthid.json) | Hashes, g-values and mask verified |
+
+### SynthID
+
+The [reference generator](../tests/reference_generators/sglang/generate_synthid.py)
+runs SGLang's CPU implementation. Tests compare initialization vectors, context
+hashes, per-key bits and the scoring mask exactly. The mask excludes recent
+repeated contexts. Repeats still refresh the history. With
+`skip_first_ngram_calls`, the first `ngram_len - 1` positions contribute
+neither scores nor history entries.
+
+Crustmark computes the p-value and decision locally. For `k` observed ones
+among `n = num_scored_tokens * keys.len()` bits, it uses the upper tail
+`P(X >= k)` for `X ~ Binomial(n, 0.5)`. With no scored tokens the p-value is 1.
+The model assumes independent fair bits under the null hypothesis. A repeated
+n-gram can produce identical bits once its context leaves the history.
+Check the false-positive rate on representative unwatermarked outputs,
+especially for long or repetitive completions.
 
 ### Reproduce the SGLang fixtures
 
-Run the [generator](../tests/reference_generators/sglang/generate_gumbel.py) from
-the repository root. It downloads and executes the Python config and detector
-modules at the four commits above. No GPU or model weights are required.
+Run the [Gumbel generator](../tests/reference_generators/sglang/generate_gumbel.py) from
+the repository root, then run the SynthID generator. Both download and execute
+the pinned upstream Python modules. No GPU or model weights are required.
 
 ```sh
 uv run --python 3.12 --with msgspec==0.23.0 tests/reference_generators/sglang/generate_gumbel.py --output target/sglang-check
+uv run --python 3.12 --with torch==2.11.0 tests/reference_generators/sglang/generate_synthid.py --output target/sglang-check
 diff -qr tests/fixtures/sglang target/sglang-check
 ```
 
-Omit `--output` to update the checked-in fixtures. Keys in the JSON inputs are
+Omit `--output` to update the checked-in fixtures. SynthID keys are signed integers in generation order. Gumbel keys are
 hexadecimal strings. The synthetic positive case selects the highest-scoring
 candidate from 128 token IDs at each step. The wrong-key case reuses those IDs. Dual-key
 fixtures include positive and wrong-key controls at probabilities 0.1, 0.5 and 0.9.

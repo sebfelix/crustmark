@@ -69,6 +69,15 @@ fn bench_detection(c: &mut Criterion) {
             }),
         ),
         (
+            "sglang_synthid",
+            sglang_profile(SglangAlgorithm::SynthId {
+                keys: (1..=8).collect(),
+                ngram_len: 5,
+                context_history_size: 1024,
+                skip_first_ngram_calls: false,
+            }),
+        ),
+        (
             "sglang_dual_key_gumbel",
             sglang_profile(SglangAlgorithm::DualKeyGumbel {
                 prf: SglangPrf::MurmurHash3,
