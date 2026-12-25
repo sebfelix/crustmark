@@ -34,15 +34,13 @@ optional prompts and concurrent calls on a shared detector.
 | [docs/reference](docs/reference/api-python.md) | Generated reference for the low-level bridge |
 | [tests/python](tests/python/check.py) | Public API and fixture checks |
 
-The Python profiles accept unsigned 64-bit integers. The bridge takes decimal
-strings so future bindings can preserve every key bit across runtimes with
-limited integer precision. See [Alef #1228](https://github.com/xberg-io/alef/issues/1228).
-Conversion happens once per detector. PyO3 converts token sequences into
-owned Rust vectors on each call and releases the GIL for scoring.
+Both keys pass directly from Python integers to Rust `u64` fields. PyO3 checks
+their range when the detector is created. For each call, PyO3 converts token
+sequences into owned Rust vectors and releases the GIL for scoring.
 
 ## Regenerate after changing the bridge
 
-Install [Alef 1.0.0](https://github.com/xberg-io/alef/releases/tag/v1.0.0)
+Install [Alef 1.1.0](https://github.com/xberg-io/alef/releases/tag/v1.1.0)
 on PATH. Run the entire sequence from `bindings/` to keep scaffolding inside
 this Cargo workspace. Alef writes its own metadata alongside the generated
 files. Include those records and the workspace lockfile in reviews.

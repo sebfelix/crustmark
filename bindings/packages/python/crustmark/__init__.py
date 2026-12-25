@@ -10,12 +10,10 @@ from ._crustmark import WatermarkDetector as _Detector
 __all__ = ["Detection", "SglangProfile", "VllmProfile", "WatermarkDetector"]
 
 
-def _key(value: int) -> str:
+def _key(value: int) -> int:
     if type(value) is not int:
         raise TypeError("Expected an integer key")
-    if not 0 <= value < 2**64:
-        raise OverflowError("Key must fit in an unsigned 64-bit integer")
-    return str(value)
+    return value
 
 
 def _size(name: str, value: int) -> int:
