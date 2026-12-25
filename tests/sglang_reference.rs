@@ -127,3 +127,60 @@ fn prompt_alone_does_not_contribute_scores() {
     assert_eq!(result.p_value, 1.0);
     assert!(!result.is_watermarked);
 }
+
+#[test]
+fn synthid_scores_match_sglang_g_values_and_mask() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/sglang/1.0.1/synthid.json")).unwrap();
+    let release = SglangRelease::V1_0_1;
+    assert_eq!(fixture["engine"], "sglang");
+    assert_eq!(fixture["version"], release.to_string());
+    assert_eq!(fixture["commit"], release.commit());
+    assert_eq!(fixture["algorithm"], "synthid");
+    let cases = fixture["references"].as_array().unwrap();
+    assert_eq!(cases.len(), 11);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let input = &case["in"];
+        let output = &case["out"];
+        let tokens: Vec<u32> = serde_json::from_value(input["token_ids"].clone()).unwrap();
+        let detector = WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
+            release,
+            algorithm: SglangAlgorithm::SynthId {
+                keys: serde_json::from_value(input["keys"].clone()).unwrap(),
+                ngram_len: serde_json::from_value(input["ngram_len"].clone()).unwrap(),
+                context_history_size: serde_json::from_value(input["context_history_size"].clone())
+                    .unwrap(),
+                skip_first_ngram_calls: input["skip_first_ngram_calls"].as_bool().unwrap(),
+            },
+            threshold: THRESHOLD,
+        }))
+        .unwrap();
+
+        let mut count = 0;
+        let mut ones = 0;
+        for (i, apply) in output["apply_mask"].as_array().unwrap().iter().enumerate() {
+            if apply.as_bool().unwrap() {
+                count += 1;
+                ones += output["g_values"][i].as_str().unwrap().matches('1').count();
+            }
+        }
+        let result = detector.detect(&tokens);
+        assert_eq!(result.num_scored_tokens, count, "{name}");
+        assert_eq!(result.score, ones as f64, "{name}");
+        let prompted = detector.detect_with_prompt(&tokens, &[7, 11]);
+        assert_eq!(prompted.num_scored_tokens, count, "{name}");
+        assert_eq!(prompted.score, result.score, "{name}");
+        assert_eq!(prompted.p_value, result.p_value, "{name}");
+
+        // SGLang supplies the bits and mask. Crustmark computes the binomial tail.
+        if name == "basic" {
+            // Six or more ones in twelve fair trials.
+            assert_relative(result.p_value, 2510.0 / 4096.0, 1e-14, name);
+            assert!(!result.is_watermarked);
+        } else if count == 0 {
+            assert_eq!(result.p_value, 1.0, "{name}");
+            assert!(!result.is_watermarked);
+        }
+    }
+}

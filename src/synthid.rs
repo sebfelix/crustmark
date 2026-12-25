@@ -1,6 +1,6 @@
 use sha2::{Digest, Sha256};
 
-use crate::statistics::binomial_survival;
+use crate::ConfigError;
 
 const HASH_MULTIPLIER: i64 = 6364136223846793005;
 const HASH_INCREMENT: i64 = 1;
@@ -72,6 +72,16 @@ pub(crate) struct SglangSynthIdContextPolicy {
 }
 
 impl SglangSynthIdContextPolicy {
+    pub(crate) fn validate(&self) -> Result<(), ConfigError> {
+        if !(2..=17).contains(&self.ngram_len) {
+            return Err(ConfigError::InvalidSynthIdNgramLen);
+        }
+        if !(1..=2048).contains(&self.context_history_size) {
+            return Err(ConfigError::InvalidSynthIdContextHistorySize);
+        }
+        Ok(())
+    }
+
     pub(crate) fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<u32> {
         let mut tokens = vec![0_u32; self.ngram_len - 1];
         tokens.extend_from_slice(token_ids);
@@ -102,17 +112,10 @@ impl SglangSynthIdContextPolicy {
     }
 }
 
-pub(crate) fn collect_scores(
-    windows: impl Iterator<Item = (usize, i64, u32)>,
-    keys: &[i64],
-) -> (usize, usize) {
-    windows.fold((0, 0), |(count, score), (_, hash, token)| {
-        let g_values = keys
-            .iter()
-            .filter(|&&key| compute_g_value(hash, token, key))
-            .count();
-        (count + 1, score + g_values)
-    })
+pub(crate) fn synthid_score(context_hash: i64, token_id: u32, keys: &[i64]) -> f64 {
+    keys.iter()
+        .filter(|&&key| compute_g_value(context_hash, token_id, key))
+        .count() as f64
 }
 
 #[cfg(test)]
@@ -204,28 +207,6 @@ mod tests {
             ngram_len: input["ngram_len"].as_u64().unwrap() as usize,
             context_history_size: input["context_history_size"].as_u64().unwrap() as usize,
             skip_first_ngram_calls: input["skip_first_ngram_calls"].as_bool().unwrap(),
-        }
-    }
-
-    #[test]
-    fn collected_scores_match_sglang_g_values_and_mask() {
-        for case in references() {
-            let input = &case["in"];
-            let output = &case["out"];
-            let policy = policy_from_input(input);
-            let keys: Vec<i64> = serde_json::from_value(input["keys"].clone()).unwrap();
-            let tokens: Vec<u32> = serde_json::from_value(input["token_ids"].clone()).unwrap();
-            let padded = policy.prepare_inputs(&tokens);
-            let windows = policy.windows(&padded, compute_hash_iv(&keys));
-
-            let mut expected = (0, 0);
-            for (i, apply) in output["apply_mask"].as_array().unwrap().iter().enumerate() {
-                if apply.as_bool().unwrap() {
-                    expected.0 += 1;
-                    expected.1 += output["g_values"][i].as_str().unwrap().matches('1').count();
-                }
-            }
-            assert_eq!(collect_scores(windows, &keys), expected, "{}", case["name"]);
         }
     }
 
