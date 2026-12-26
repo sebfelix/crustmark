@@ -24,7 +24,7 @@ again with different keys. All keys in these fixtures are public test values.
   starts with zeros and ignores the prompt.
 - Gumbel scores and p-values come from the SGLang detector's `combined` result.
   For SynthID the generator uses SGLang's CPU state and g-value functions,
-  then evaluates the one-sided binomial tail with SciPy. All three decisions
+  counts each eligible n-gram once per completion, and evaluates the one-sided binomial tail with SciPy. All three decisions
   use the Crustmark threshold of 0.01.
 - These examples test agreement on specific outputs. They do not measure a
   false-positive rate or establish detection power for other deployments.

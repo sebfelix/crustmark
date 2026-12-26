@@ -162,8 +162,8 @@ assert!(!result.is_watermarked);
 
 The final token repeats the context `[7, 8]` and is skipped. The score counts
 ones across both keys at the six scored positions. Crustmark computes a
-one-sided binomial p-value. Repeated n-grams outside the history window can
-violate the independence assumption. See [SynthID compatibility](docs/compatibility.md#synthid)
+one-sided binomial p-value. Each eligible n-gram counts only once per detection,
+even when its context has left SGLang's history window. See [SynthID compatibility](docs/compatibility.md#synthid)
 for the scope of verification.
 
 ## Detect a watermark in text

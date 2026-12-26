@@ -23,8 +23,8 @@ pub struct Detection {
     /// the score distribution with a Gamma distribution of the same mean
     /// and variance. Crustmark uses the same approximation.
     /// For SynthID, Crustmark uses a one-sided binomial test assuming
-    /// independent fair bits. Repeated n-grams beyond the context history
-    /// can violate this independence assumption.
+    /// independent fair bits. Only the first eligible occurrence of each
+    /// n-gram contributes to the score and trial count.
     pub p_value: f64,
     /// Whether `p_value` is at or below the configured threshold.
     pub is_watermarked: bool,
@@ -409,7 +409,7 @@ impl WatermarkDetector {
                 context,
             }) => {
                 let tokens = context.prepare_inputs(token_ids);
-                let windows = context.windows(&tokens, *hash_iv);
+                let windows = context.scored_windows(&tokens, *hash_iv);
                 accumulate_scores(windows, |context_hash, token| {
                     crate::synthid::synthid_score(context_hash, token, keys)
                 })

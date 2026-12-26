@@ -64,8 +64,16 @@ def detect(algorithm, config, ids, prompt_ids):
         bits = compute_g_values_torch(
             hashes, torch.tensor(ids)[:, None], torch.tensor(params.keys)
         )
-        count = int(mask.sum())
-        score = int(bits[mask].sum())
+        # SGLang can reuse a context after eviction. Count an eligible
+        # n-gram only once per completion for Crustmark's statistical test.
+        seen = set()
+        score = 0
+        for i in mask.nonzero().flatten().tolist():
+            ngram = (int(hashes[i].item()), ids[i])
+            if ngram not in seen:
+                seen.add(ngram)
+                score += int(bits[i].sum())
+        count = len(seen)
         # SGLang provides the bits and mask. Evaluate the binomial tail independently.
         p_value = float(binom.sf(score - 1, count * len(params.keys), 0.5))
     else:

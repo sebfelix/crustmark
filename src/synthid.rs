@@ -103,7 +103,21 @@ impl SglangSynthIdContextPolicy {
         tokens
     }
 
-    pub(crate) fn windows<'a>(
+    pub(crate) fn scored_windows<'a>(
+        &self,
+        tokens: &'a [u32],
+        hash_iv: i64,
+    ) -> impl Iterator<Item = (usize, i64, u32)> + 'a {
+        // Until eviction is possible, the generation mask already excludes all repeats.
+        let positions = tokens.len().saturating_sub(self.ngram_len - 1);
+        let can_repeat = positions > self.context_history_size + 1;
+        let mut scored = HashSet::new();
+        self.windows(tokens, hash_iv)
+            .filter(move |&(_, hash, token)| !can_repeat || scored.insert((hash, token)))
+    }
+
+    // Reproduce SGLang's generation mask before any statistical filtering.
+    fn windows<'a>(
         &self,
         tokens: &'a [u32],
         hash_iv: i64,
@@ -154,6 +168,26 @@ mod tests {
         assert!(history.record(3));
         assert!(history.record(4));
         assert!(history.record(0));
+    }
+
+    #[test]
+    fn scoring_filters_duplicates_after_updating_history() {
+        let policy = SglangSynthIdContextPolicy {
+            ngram_len: 2,
+            context_history_size: 1,
+            skip_first_ngram_calls: true,
+        };
+        let positions = |ids: &[u32]| {
+            let padded = policy.prepare_inputs(ids);
+            policy
+                .scored_windows(&padded, 42)
+                .map(|(i, _, _)| i)
+                .collect::<Vec<_>>()
+        };
+        // The masked [7, 8] at position 2 can still score at position 4.
+        assert_eq!(positions(&[7, 7, 8, 7, 8, 9]), [1, 3, 4, 5]);
+        // The duplicate [7, 7] at position 4 still masks position 5.
+        assert_eq!(positions(&[7, 7, 8, 7, 7, 9]), [1, 3]);
     }
 
     #[test]

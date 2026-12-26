@@ -74,11 +74,16 @@ repeated contexts. Repeats still refresh the history. With
 `skip_first_ngram_calls`, the first `ngram_len - 1` positions contribute
 neither scores nor history entries.
 
+After applying SGLang's mask, Crustmark counts each eligible pair of context
+hash and token ID once per completion. A repeated n-gram yields the same bits
+even after its context leaves the history. Counting it again would inflate the
+number of independent trials. A masked occurrence never prevents a later
+eligible occurrence from scoring.
+
 Crustmark computes the p-value and decision locally. For `k` observed ones
 among `n = num_scored_tokens * keys.len()` bits, it uses the upper tail
 `P(X >= k)` for `X ~ Binomial(n, 0.5)`. With no scored tokens the p-value is 1.
-The model assumes independent fair bits under the null hypothesis. A repeated
-n-gram can produce identical bits once its context leaves the history.
+The model assumes independent fair bits under the null hypothesis.
 Check the false-positive rate on representative unwatermarked outputs,
 especially for long or repetitive completions.
 
