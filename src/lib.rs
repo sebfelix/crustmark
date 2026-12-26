@@ -144,8 +144,7 @@
 mod context;
 mod detector;
 mod key_derivation;
-mod murmur3;
-mod philox;
+mod prf;
 mod profiles;
 mod statistics;
 mod synthid;
