@@ -16,6 +16,7 @@ The Rust test suite reads the checked-in JSON files without running Python.
 | [vLLM dual-key](vllm/generate_dual_key.py) | Checks an existing `gumbel.json` and writes `dual_key_gumbel.json` for six alpha values | CPU, vLLM detector |
 | [SGLang Gumbel](sglang/generate_gumbel.py) | Creates both Gumbel token fixtures for each pinned release | CPU, msgspec |
 | [SGLang SynthID](sglang/generate_synthid.py) | Records per-token hashes, g-values and the scoring mask | CPU, PyTorch |
+| [TensorRT-LLM Gumbel](tensorrt_llm/generate_gumbel.py) | Records Philox intermediates and both Gumbel detector outputs | CPU, NumPy, Pydantic, PyTorch |
 | [vLLM text](vllm/generate_text.py) | Generates one marked or unmarked Qwen reference per invocation | vLLM, model weights |
 | [SGLang text](sglang/generate_text.py) | Generates a marked and an unmarked Qwen reference per algorithm, with a wrong-key check | SGLang, CUDA, model weights |
 
@@ -27,3 +28,40 @@ individual result. For SGLang token fixtures see the
 For model revisions, prompts and reproduction commands see the
 [vLLM text notes](../fixtures/text/vllm/README.md) and
 [SGLang text notes](../fixtures/text/sglang/README.md).
+
+## Reproduce the TensorRT-LLM token fixtures
+
+The generator uses the [NVIDIA watermark sources](https://github.com/NVIDIA/TensorRT-LLM/tree/d420e3d96405f6ed673a17a50030a7f0f5aca593/tensorrt_llm/watermark)
+from the v1.4.0rc7 release candidate. It checks the SHA-256 digests of
+`config.py`, `prf.py` and `detector.py` before importing them. To avoid
+initializing the GPU runtime it supplies a standard Python logger and a
+Pydantic base class with the same extra-field policy as NVIDIA's
+`StrictBaseModel`. The detector and PRF run unmodified on CPU.
+
+Run from the repository root with Python 3.12. The reference run used NumPy
+2.3.5, Pydantic 2.14.4 and PyTorch 2.15.0. The width-64 cases intentionally
+trigger NVIDIA's warning about wide contexts.
+
+```sh
+python tests/reference_generators/tensorrt_llm/generate_gumbel.py \
+  --cache target/tensorrt-source --output target/tensorrt-check
+diff -qr tests/fixtures/tokens/tensorrt_llm target/tensorrt-check
+```
+
+Omit `--output` to update the checked-in fixtures.
+
+- [Philox](../fixtures/tokens/tensorrt_llm/1.4.0rc7/philox.json) records the
+  derived secondary key, context seeds and uniform values for both keys.
+  Read the keys and seeds as unsigned 64-bit integers.
+- [Gumbel](../fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel.json) and
+  [dual-key Gumbel](../fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel_dual_key.json)
+  preserve NVIDIA's field names. In particular, `num_scored` counts the
+  positions used for detection. A null prompt skips the first `context_width`
+  positions. An empty prompt allows padding from position zero. The `all`
+  policy always excludes the first `context_width` positions.
+- Synthetic positive controls select the largest upstream uniform among
+  128 candidate tokens at each step. A fixed schedule assigns the specified
+  fraction `alpha` of draws to the secondary key. Each wrong-key control
+  reuses its paired token sequence. These cases exercise the detector without
+  running model inference. For fixed token IDs the dual-key detector ignores
+  `alpha`, as illustrated by the three `basic` variants.

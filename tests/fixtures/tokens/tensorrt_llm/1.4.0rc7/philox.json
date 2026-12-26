@@ -1,0 +1,141 @@
+{
+  "engine": "tensorrt_llm",
+  "version": "1.4.0rc7",
+  "commit": "d420e3d96405f6ed673a17a50030a7f0f5aca593",
+  "algorithm": "philox",
+  "references": [
+    {
+      "name": "basic",
+      "in": {
+        "key": 42,
+        "context": [7, 11],
+        "token_id": 13
+      },
+      "out": {
+        "secondary_key": 7760072293395518107,
+        "primary": {
+          "context_seed": 15068200124972702636,
+          "uniform": 0.18052750825881958
+        },
+        "secondary": {
+          "context_seed": 18231203399993914781,
+          "uniform": 0.6709895730018616
+        }
+      }
+    },
+    {
+      "name": "zero",
+      "in": {
+        "key": 0,
+        "context": [0],
+        "token_id": 0
+      },
+      "out": {
+        "secondary_key": 9370218965779684112,
+        "primary": {
+          "context_seed": 16294208416658607535,
+          "uniform": 0.6636289954185486
+        },
+        "secondary": {
+          "context_seed": 2158877437495972032,
+          "uniform": 0.9414210915565491
+        }
+      }
+    },
+    {
+      "name": "short_prompt",
+      "in": {
+        "key": 42,
+        "context": [4294967295, 8],
+        "token_id": 7
+      },
+      "out": {
+        "secondary_key": 7760072293395518107,
+        "primary": {
+          "context_seed": 15083112069255833904,
+          "uniform": 0.9072772860527039
+        },
+        "secondary": {
+          "context_seed": 6325760794937620376,
+          "uniform": 0.8141509890556335
+        }
+      }
+    },
+    {
+      "name": "empty_prompt",
+      "in": {
+        "key": 42,
+        "context": [4294967295, 4294967295],
+        "token_id": 7
+      },
+      "out": {
+        "secondary_key": 7760072293395518107,
+        "primary": {
+          "context_seed": 12985423887454060272,
+          "uniform": 0.35730916261672974
+        },
+        "secondary": {
+          "context_seed": 6178756603472334895,
+          "uniform": 0.477389395236969
+        }
+      }
+    },
+    {
+      "name": "high_key_bit",
+      "in": {
+        "key": 9223372036854775808,
+        "context": [7, 11],
+        "token_id": 13
+      },
+      "out": {
+        "secondary_key": 16981297974119524034,
+        "primary": {
+          "context_seed": 13589514917575737204,
+          "uniform": 0.4494484066963196
+        },
+        "secondary": {
+          "context_seed": 9710716015420198335,
+          "uniform": 0.9423882365226746
+        }
+      }
+    },
+    {
+      "name": "max_key_token",
+      "in": {
+        "key": 18446744073709551615,
+        "context": [0, 4294967295],
+        "token_id": 4294967295
+      },
+      "out": {
+        "secondary_key": 7905036713375737238,
+        "primary": {
+          "context_seed": 16813757279435679236,
+          "uniform": 0.7724478840827942
+        },
+        "secondary": {
+          "context_seed": 4875908576016352130,
+          "uniform": 0.3379611372947693
+        }
+      }
+    },
+    {
+      "name": "max_width",
+      "in": {
+        "key": 42,
+        "context": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "token_id": 64
+      },
+      "out": {
+        "secondary_key": 7760072293395518107,
+        "primary": {
+          "context_seed": 3381790663103459513,
+          "uniform": 0.21440273523330688
+        },
+        "secondary": {
+          "context_seed": 13735773515964056931,
+          "uniform": 0.8308632969856262
+        }
+      }
+    }
+  ]
+}
