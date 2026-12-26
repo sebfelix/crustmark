@@ -29,12 +29,12 @@ impl VllmContextPolicy {
     }
 }
 
-pub(crate) struct SglangContextPolicy {
+pub(crate) struct SglangGumbelContextPolicy {
     pub(crate) context_window: usize,
     pub(crate) max_contexts: usize,
 }
 
-impl SglangContextPolicy {
+impl SglangGumbelContextPolicy {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
         if !(1..=64).contains(&self.context_window) {
             return Err(ConfigError::InvalidContextWindow);
@@ -112,7 +112,7 @@ mod tests {
 
     // SGLang v1.0.1, WatermarkDetector.detect_tokens: compare tokens and start.
     // https://github.com/sgl-project/sglang/blob/48602b700b00aab999a28a1925c8012bec4c604a/python/sglang/srt/sampling/watermarking/gumbel/detector.py#L170-L171
-    const SGLANG: SglangContextPolicy = SglangContextPolicy {
+    const SGLANG: SglangGumbelContextPolicy = SglangGumbelContextPolicy {
         context_window: 2,
         max_contexts: 4096,
     };
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn sglang_short_prompt_grows_until_window_is_full() {
-        let policy = SglangContextPolicy {
+        let policy = SglangGumbelContextPolicy {
             context_window: 3,
             max_contexts: 4096,
         };
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn sglang_requires_a_full_window_without_prompt() {
-        let policy = SglangContextPolicy {
+        let policy = SglangGumbelContextPolicy {
             context_window: 2,
             max_contexts: 4096,
         };
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn sglang_limits_distinct_contexts() {
-        let policy = SglangContextPolicy {
+        let policy = SglangGumbelContextPolicy {
             context_window: 1,
             max_contexts: 2,
         };
@@ -255,7 +255,7 @@ mod tests {
         };
         assert_eq!(vllm.validate(), Err(ConfigError::InvalidContextWidth));
         let check = |context_window, max_contexts| {
-            SglangContextPolicy {
+            SglangGumbelContextPolicy {
                 context_window,
                 max_contexts,
             }

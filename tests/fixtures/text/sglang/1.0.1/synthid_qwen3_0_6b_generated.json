@@ -1,0 +1,129 @@
+{
+  "engine": "sglang",
+  "version": "1.0.1",
+  "commit": "48602b700b00aab999a28a1925c8012bec4c604a",
+  "algorithm": "synthid",
+  "tokenizer": {
+    "repo_id": "Qwen/Qwen3-0.6B",
+    "commit": "c1899de289a04d12100db370d81485cdf75e47ca"
+  },
+  "references": [
+    {
+      "name": "generated_watermarked_essay",
+      "generation": {
+        "model_repo_id": "Qwen/Qwen3-0.6B",
+        "model_commit": "c1899de289a04d12100db370d81485cdf75e47ca",
+        "backend": "cuda",
+        "dtype": "float16",
+        "prompt": "Write an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.",
+        "rendered_prompt": "<|im_start|>user\nWrite an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+        "seed": 123,
+        "watermarking": true,
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "top_k": -1,
+        "min_tokens": 220,
+        "max_tokens": 400,
+        "chat_template_enable_thinking": false,
+        "finish_reason": "length",
+        "output_token_count": 400,
+        "terminal_token_ids": [],
+        "full_output_detection": {
+          "num_scored_tokens": 397,
+          "score": 896,
+          "p_value": 1.690670855491087e-07,
+          "is_watermarked": true
+        },
+        "num_candidates": 1024
+      },
+      "in": {
+        "text": "Public libraries are more than just places for people to borrow books and find information—they are dynamic community hubs that empower individuals to learn and grow. By offering a wide range of learning resources, programming, and community engagement, libraries help people develop skills that enhance their lives and contribute to a more connected society. Below is a self-contained essay explaining how public libraries help people learn new skills, with several concrete examples and a focus on benefits.\n\n---\n\nPublic libraries serve as powerful tools for learning by providing access to both physical and digital resources. They often host workshops, seminars, and training programs that teach people essential skills such as literacy, computer use, health education, and critical thinking. These opportunities allow individuals to explore new skills outside the traditional classroom, fostering personal development and independence.\n\nFor example, a library might offer a “digital literacy workshop” where students learn how to navigate online platforms, use software, or access the internet. This hands-on experience can significantly improve a person’s ability to function in modern society. Similarly, libraries often collaborate with schools or businesses to create programs that teach coding, design, or entrepreneurship, offering participants practical experience and confidence.\n\nAnother key benefit of public libraries is their role in supporting lifelong learning. Many libraries provide access to educational materials and resources that help individuals continue learning even after they finish school. For instance, a library might host an event where residents learn about the importance of environmental conservation, health literacy, or personal finance, equipping participants with valuable knowledge that can be applied in their communities.\n\nMoreover, libraries encourage collaboration and community engagement. By offering a space for people to connect, share experiences, and work together, they help build stronger social networks and support each other in their learning journeys. This sense of belonging can lead to increased motivation and a sense of accomplishment, as individuals feel their efforts contribute positively to their surroundings.\n\nIn summary, public libraries are instrumental in helping people learn new skills by offering a variety of learning opportunities, promoting lifelong learning, and fostering community connections. Through these",
+        "token_ids": [12676, 20186, 525, 803, 1091, 1101, 7482, 369, 1251, 311, 17193, 6467, 323, 1477, 1995, 70101, 525, 8741, 3942, 68676, 429, 25219, 7775, 311, 3960, 323, 3063, 13, 3216, 10004, 264, 6884, 2088, 315, 6832, 4963, 11, 15473, 11, 323, 3942, 19805, 11, 20186, 1492, 1251, 2225, 7361, 429, 18379, 862, 6305, 323, 16792, 311, 264, 803, 8433, 8232, 13, 21193, 374, 264, 656, 95224, 8895, 25021, 1246, 584, 20186, 1492, 1251, 3960, 501, 7361, 11, 448, 3807, 14175, 10295, 323, 264, 5244, 389, 7567, 382, 44364, 12676, 20186, 8683, 438, 7988, 7375, 369, 6832, 553, 8241, 2615, 311, 2176, 6961, 323, 7377, 4963, 13, 2379, 3545, 3468, 34836, 11, 67469, 11, 323, 4862, 7468, 429, 4538, 1251, 7565, 7361, 1741, 438, 51982, 11, 6366, 990, 11, 2820, 6731, 11, 323, 9023, 7274, 13, 4220, 10488, 2138, 7775, 311, 13186, 501, 7361, 4889, 279, 8606, 24017, 11, 85544, 4345, 4401, 323, 23665, 382, 2461, 3110, 11, 264, 6733, 2578, 3010, 264, 1036, 57269, 51982, 25073, 854, 1380, 4143, 3960, 1246, 311, 20876, 2860, 15409, 11, 990, 3162, 11, 476, 2615, 279, 7602, 13, 1096, 6078, 10326, 3139, 646, 11941, 7269, 264, 1697, 748, 5726, 311, 729, 304, 6481, 8232, 13, 34239, 11, 20186, 3545, 50596, 448, 8682, 476, 9675, 311, 1855, 7468, 429, 4538, 10822, 11, 2884, 11, 476, 74405, 11, 10004, 13026, 14976, 3139, 323, 12136, 382, 14037, 1376, 8760, 315, 584, 20186, 374, 862, 3476, 304, 12613, 50163, 6832, 13, 8999, 20186, 3410, 2615, 311, 16229, 7236, 323, 4963, 429, 1492, 7775, 3060, 6832, 1496, 1283, 807, 6248, 2906, 13, 1752, 2867, 11, 264, 6733, 2578, 3468, 458, 1538, 1380, 10826, 3960, 911, 279, 12650, 315, 12158, 28611, 11, 2820, 51982, 11, 476, 4345, 17017, 11, 3232, 5654, 13026, 448, 15172, 6540, 429, 646, 387, 9251, 304, 862, 10744, 382, 57176, 11, 20186, 14907, 20031, 323, 3942, 19805, 13, 3216, 10004, 264, 3550, 369, 1251, 311, 4564, 11, 4332, 11449, 11, 323, 975, 3786, 11, 807, 1492, 1936, 16245, 3590, 14155, 323, 1824, 1817, 1008, 304, 862, 6832, 63776, 13, 1096, 5530, 315, 32052, 646, 2990, 311, 7172, 24798, 323, 264, 5530, 315, 60138, 11, 438, 7775, 2666, 862, 8869, 16792, 39546, 311, 862, 39090, 382, 641, 12126, 11, 584, 20186, 525, 40945, 304, 10476, 1251, 3960, 501, 7361, 553, 10004, 264, 8045, 315, 6832, 10488, 11, 22136, 50163, 6832, 11, 323, 85544, 3942, 13234, 13, 16904, 1493],
+        "prompt_token_ids": [151644, 872, 198, 7985, 458, 38219, 11, 656, 95224, 8895, 911, 1246, 584, 20186, 1492, 1251, 3960, 501, 7361, 13, 5443, 14396, 6364, 11, 3807, 42643, 11, 323, 14175, 10295, 13, 3155, 537, 2936, 1573, 25021, 518, 3245, 2326, 2155, 7567, 13, 151645, 198, 151644, 77091, 198, 151667, 271, 151668, 271],
+        "keys": [
+          654,
+          400,
+          836,
+          123
+        ],
+        "ngram_len": 5,
+        "context_history_size": 1024,
+        "skip_first_ngram_calls": false,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 397,
+        "score": 896,
+        "p_value": 1.690670855491087e-07,
+        "is_watermarked": true
+      },
+      "alternate_detections": [
+        {
+          "name": "wrong_keys",
+          "keys": [
+            655,
+            401,
+            837,
+            124
+          ],
+          "out": {
+            "num_scored_tokens": 397,
+            "score": 767,
+            "p_value": 0.9162453044043466,
+            "is_watermarked": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "generated_unmarked_essay",
+      "generation": {
+        "model_repo_id": "Qwen/Qwen3-0.6B",
+        "model_commit": "c1899de289a04d12100db370d81485cdf75e47ca",
+        "backend": "cuda",
+        "dtype": "float16",
+        "prompt": "Write an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.",
+        "rendered_prompt": "<|im_start|>user\nWrite an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+        "seed": 123,
+        "watermarking": false,
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "top_k": -1,
+        "min_tokens": 220,
+        "max_tokens": 400,
+        "chat_template_enable_thinking": false,
+        "finish_reason": "length",
+        "output_token_count": 400,
+        "terminal_token_ids": [],
+        "full_output_detection": {
+          "num_scored_tokens": 391,
+          "score": 771,
+          "p_value": 0.7195682726017206,
+          "is_watermarked": false
+        },
+        "num_candidates": 1024
+      },
+      "in": {
+        "text": "Public libraries play a vital role in helping people learn new skills by providing a space where individuals can access resources, support, and guidance to expand their knowledge and skills. These institutions serve as hubs for lifelong learning and empower individuals to take initiative in personal and professional development. Through various programs and activities, libraries encourage people to explore diverse subjects, learn through hands-on experience, and build confidence in their learning journeys.\n\nOne of the key benefits of public libraries is that they offer a structured environment for learning. Unlike online courses, which may lack the interactive and personalized support available in physical libraries, libraries provide an opportunity for individuals to engage with materials in a more hands-on and collaborative way. This experience fosters a deeper understanding of the material, which can lead to better retention and application of knowledge.\n\nAnother significant benefit is the availability of diverse resources. Libraries often have extensive collections of books, digital materials, and educational guides that cater to a wide range of interests and needs. This diversity enables people to learn skills that are not only relevant to their current lives but also open up new opportunities for future growth and development.\n\nPublic libraries also support skill development by offering workshops and classes that address various areas such as technology, health, and education. These programs are designed to equip individuals with the skills they need to succeed in their respective fields and enhance their employability. By participating in these programs, individuals gain practical experience and a sense of accomplishment that can significantly contribute to their personal and professional lives.\n\nIn addition to these benefits, libraries often collaborate with other institutions to provide support for people who may have limited access to resources or training opportunities. These partnerships can lead to shared experiences, mutual learning, and improved access to educational and skill-building opportunities for the broader community.\n\nIn conclusion, public libraries are instrumental in helping people learn new skills by providing a supportive, interactive, and diverse environment where individuals can explore and develop their knowledge. Their role in fostering lifelong learning and empowering individuals to take initiative in their personal and professional growth is significant and",
+        "token_ids": [12676, 20186, 1486, 264, 16198, 3476, 304, 10476, 1251, 3960, 501, 7361, 553, 8241, 264, 3550, 1380, 7775, 646, 2615, 4963, 11, 1824, 11, 323, 18821, 311, 9225, 862, 6540, 323, 7361, 13, 4220, 14336, 8683, 438, 68676, 369, 50163, 6832, 323, 25219, 7775, 311, 1896, 20162, 304, 4345, 323, 6584, 4401, 13, 16904, 5257, 7468, 323, 7488, 11, 20186, 14907, 1251, 311, 13186, 16807, 14878, 11, 3960, 1526, 6078, 10326, 3139, 11, 323, 1936, 12136, 304, 862, 6832, 63776, 382, 3966, 315, 279, 1376, 7567, 315, 584, 20186, 374, 429, 807, 3010, 264, 32930, 4573, 369, 6832, 13, 26048, 2860, 13980, 11, 892, 1231, 6853, 279, 20753, 323, 34549, 1824, 2500, 304, 6961, 20186, 11, 20186, 3410, 458, 6638, 369, 7775, 311, 16579, 448, 7236, 304, 264, 803, 6078, 10326, 323, 39706, 1616, 13, 1096, 3139, 36313, 388, 264, 19117, 8660, 315, 279, 3684, 11, 892, 646, 2990, 311, 2664, 37131, 323, 3766, 315, 6540, 382, 14037, 5089, 8760, 374, 279, 18048, 315, 16807, 4963, 13, 54512, 3545, 614, 16376, 15302, 315, 6467, 11, 7377, 7236, 11, 323, 16229, 27193, 429, 27968, 311, 264, 6884, 2088, 315, 11772, 323, 3880, 13, 1096, 19492, 20081, 1251, 311, 3960, 7361, 429, 525, 537, 1172, 9760, 311, 862, 1482, 6305, 714, 1083, 1787, 705, 501, 10488, 369, 3853, 6513, 323, 4401, 382, 12676, 20186, 1083, 1824, 9947, 4401, 553, 10004, 34836, 323, 6846, 429, 2621, 5257, 5671, 1741, 438, 5440, 11, 2820, 11, 323, 6731, 13, 4220, 7468, 525, 6188, 311, 25386, 7775, 448, 279, 7361, 807, 1184, 311, 11996, 304, 862, 19511, 5043, 323, 18379, 862, 3455, 2897, 13, 3216, 23528, 304, 1493, 7468, 11, 7775, 8722, 14976, 3139, 323, 264, 5530, 315, 60138, 429, 646, 11941, 16792, 311, 862, 4345, 323, 6584, 6305, 382, 641, 5256, 311, 1493, 7567, 11, 20186, 3545, 50596, 448, 1008, 14336, 311, 3410, 1824, 369, 1251, 879, 1231, 614, 7199, 2615, 311, 4963, 476, 4862, 10488, 13, 4220, 39605, 646, 2990, 311, 6094, 11449, 11, 26750, 6832, 11, 323, 12944, 2615, 311, 16229, 323, 9947, 51399, 10488, 369, 279, 26829, 3942, 382, 641, 16688, 11, 584, 20186, 525, 40945, 304, 10476, 1251, 3960, 501, 7361, 553, 8241, 264, 32345, 11, 20753, 11, 323, 16807, 4573, 1380, 7775, 646, 13186, 323, 2225, 862, 6540, 13, 10964, 3476, 304, 85544, 50163, 6832, 323, 65288, 7775, 311, 1896, 20162, 304, 862, 4345, 323, 6584, 6513, 374, 5089, 323],
+        "prompt_token_ids": [151644, 872, 198, 7985, 458, 38219, 11, 656, 95224, 8895, 911, 1246, 584, 20186, 1492, 1251, 3960, 501, 7361, 13, 5443, 14396, 6364, 11, 3807, 42643, 11, 323, 14175, 10295, 13, 3155, 537, 2936, 1573, 25021, 518, 3245, 2326, 2155, 7567, 13, 151645, 198, 151644, 77091, 198, 151667, 271, 151668, 271],
+        "keys": [
+          654,
+          400,
+          836,
+          123
+        ],
+        "ngram_len": 5,
+        "context_history_size": 1024,
+        "skip_first_ngram_calls": false,
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "num_scored_tokens": 391,
+        "score": 771,
+        "p_value": 0.7195682726017206,
+        "is_watermarked": false
+      }
+    }
+  ]
+}

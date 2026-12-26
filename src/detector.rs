@@ -1,25 +1,30 @@
-use crate::context::{SglangContextPolicy, VllmContextPolicy};
+use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
+use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
+use crate::context::{SglangGumbelContextPolicy, VllmContextPolicy};
 use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
 use crate::murmur3::{murmur3_words, position_coin, watermark_hash};
-use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
+use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
+use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
 use crate::{Profile, ResolveError, philox::philox_word};
-use crate::{
-    SglangAlgorithm, SglangProfile, SglangSchemeId, VllmAlgorithm, VllmProfile, VllmSchemeId,
-};
+use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
     /// Number of tokens included in the score after context deduplication.
     pub num_scored_tokens: usize,
-    /// Sum of the per-token scores. Dual-key Gumbel-max weights each
+    /// Sum of the per-token scores. SynthID counts the ones across all
+    /// keys at scored positions. vLLM dual-key Gumbel-max weights each
     /// token's two scores by `1 - alpha` and `alpha` before summing.
     pub score: f64,
     /// Upper-tail probability of this score under the unwatermarked model.
     /// For dual-key Gumbel with unequal, nonzero weights, vLLM approximates
     /// the score distribution with a Gamma distribution of the same mean
     /// and variance. Crustmark uses the same approximation.
+    /// For SynthID, Crustmark uses a one-sided binomial test assuming
+    /// independent fair bits. Only the first eligible occurrence of each
+    /// n-gram contributes to the score and trial count.
     pub p_value: f64,
     /// Whether `p_value` is at or below the configured threshold.
     pub is_watermarked: bool,
@@ -29,12 +34,15 @@ pub struct Detection {
 #[non_exhaustive]
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum ConfigError {
-    /// Context width was zero.
-    #[error("Context width must not be 0.")]
-    InvalidContextWidth,
+    // GENERAL ERRORS
     /// Threshold was outside the open interval (0, 1).
     #[error("Threshold must be strictly in (0,1).")]
     InvalidThreshold,
+
+    // GUMBEL ERRORS
+    /// Context width was zero.
+    #[error("Context width must not be 0.")]
+    InvalidContextWidth,
     /// `alpha` was NaN or outside `0.0..=1.0`.
     #[error("Alpha must be in [0,1].")]
     InvalidAlpha,
@@ -47,6 +55,20 @@ pub enum ConfigError {
     /// Mixing probability was not strictly in the interval (0,1).
     #[error("Mixing probability must be strictly between 0 and 1.")]
     InvalidMixingProbability,
+
+    // SYNTH-ID ERRORS
+    /// Number of keys was 0 or greater than 64.
+    #[error("Number of SynthID keys must be between 1 and 64.")]
+    InvalidNumberOfSynthIdKeys,
+    /// Keys contained duplicates.
+    #[error("SynthID key list must not contain duplicates.")]
+    DuplicateSynthIdKeys,
+    /// n-gram length was less than 2 or greater than 17.
+    #[error("N-gram length must be between 2 and 17.")]
+    InvalidSynthIdNgramLen,
+    /// Context history size was 0 or greater than 2048.
+    #[error("Context history size must be between 1 and 2048.")]
+    InvalidSynthIdContextHistorySize,
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -62,55 +84,69 @@ pub enum BuildError {
 }
 
 enum DetectorKind {
-    Vllm {
-        algorithm: VllmDetectorKind,
-        context: VllmContextPolicy,
-    },
-    Sglang {
-        algorithm: SglangDetectorKind,
-        context: SglangContextPolicy,
-    },
+    Vllm(VllmDetectorKind),
+    Sglang(SglangDetectorKind),
 }
 
 enum VllmDetectorKind {
-    Gumbel { key: u64 },
-    DualKeyGumbel { key_a: u64, key_b: u64, alpha: f64 },
+    Gumbel {
+        key: u64,
+        context: VllmContextPolicy,
+    },
+    DualKeyGumbel {
+        key_a: u64,
+        key_b: u64,
+        alpha: f64,
+        context: VllmContextPolicy,
+    },
 }
 
 enum SglangDetectorKind {
     Gumbel {
         key: u64,
+        context: SglangGumbelContextPolicy,
     },
     DualKeyGumbel {
         key_a: u64,
         key_b: u64,
         mixing_probability: f64,
+        context: SglangGumbelContextPolicy,
+    },
+    SynthId {
+        keys: Vec<i64>,
+        hash_iv: i64,
+        context: SglangSynthIdContextPolicy,
     },
 }
 
 impl DetectorKind {
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
-            Self::Vllm { algorithm, context } => {
+            // vLLM algorithms
+            Self::Vllm(VllmDetectorKind::Gumbel { context, .. }) => {
                 context.validate()?;
-
-                if let VllmDetectorKind::DualKeyGumbel { alpha, .. } = algorithm
-                    && !(0.0..=1.0).contains(alpha)
-                {
+            }
+            Self::Vllm(VllmDetectorKind::DualKeyGumbel { alpha, context, .. }) => {
+                context.validate()?;
+                if !(0.0..=1.0).contains(alpha) {
                     return Err(ConfigError::InvalidAlpha);
                 }
             }
-            Self::Sglang { algorithm, context } => {
+            // SGLang algorithms
+            Self::Sglang(SglangDetectorKind::Gumbel { context, .. }) => {
                 context.validate()?;
-
-                if let SglangDetectorKind::DualKeyGumbel {
-                    mixing_probability, ..
-                } = algorithm
-                    && !(0.0 < *mixing_probability && *mixing_probability < 1.0)
-                {
+            }
+            Self::Sglang(SglangDetectorKind::DualKeyGumbel {
+                mixing_probability,
+                context,
+                ..
+            }) => {
+                context.validate()?;
+                if !(0.0 < *mixing_probability && *mixing_probability < 1.0) {
                     return Err(ConfigError::InvalidMixingProbability);
                 }
             }
+            Self::Sglang(SglangDetectorKind::SynthId { context, .. }) => context.validate()?,
         }
         Ok(())
     }
@@ -131,16 +167,14 @@ impl DetectorKind {
 
     fn p_value(&self, score: f64, num_scored_tokens: usize) -> f64 {
         match self {
-            Self::Vllm {
-                algorithm: VllmDetectorKind::Gumbel { .. },
-                ..
+            // vLLM Gumbel & SGLang (dual-key) Gumbel
+            Self::Vllm(VllmDetectorKind::Gumbel { .. })
+            | Self::Sglang(SglangDetectorKind::Gumbel { .. })
+            | Self::Sglang(SglangDetectorKind::DualKeyGumbel { .. }) => {
+                gamma_survival_integer_shape(score, num_scored_tokens)
             }
-            | Self::Sglang { .. } => gamma_survival_integer_shape(score, num_scored_tokens),
-
-            Self::Vllm {
-                algorithm: VllmDetectorKind::DualKeyGumbel { alpha, .. },
-                ..
-            } => {
+            // vLLM dual-key Gumbel
+            Self::Vllm(VllmDetectorKind::DualKeyGumbel { alpha, .. }) => {
                 let variance = (1.0 - alpha).powi(2) + alpha.powi(2);
                 let scaled_score = score / variance;
                 let shape = num_scored_tokens as f64 / variance;
@@ -150,17 +184,20 @@ impl DetectorKind {
                     gamma_survival(scaled_score, shape)
                 }
             }
+            // SGLang SynthID
+            Self::Sglang(SglangDetectorKind::SynthId { keys, .. }) => {
+                binomial_survival(score as usize, num_scored_tokens * keys.len())
+            }
         }
     }
 }
 
-fn accumulate_scores<'a, T, F>(
-    inputs: impl Iterator<Item = (usize, &'a [T], T)>,
+fn accumulate_scores<C, T, F>(
+    inputs: impl Iterator<Item = (usize, C, T)>,
     score_token: F,
 ) -> (usize, f64)
 where
-    T: 'a,
-    F: Fn(&[T], T) -> f64,
+    F: Fn(C, T) -> f64,
 {
     inputs.fold((0, 0.0), |(count, total_score), (_, context, token_id)| {
         let score = score_token(context, token_id);
@@ -192,7 +229,9 @@ impl WatermarkDetector {
     /// Returns [`BuildError::Resolve`] for an unsupported scheme or
     /// [`BuildError::Config`] for invalid settings. The context width must
     /// be positive and the threshold strictly between zero and one.
-    /// SGLang requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
+    /// SGLang Gumbel requires `context_window` in `1..=64` and `max_contexts` in `1..=4096`.
+    /// SGLang SynthID requires 1 to 64 distinct keys, `ngram_len` in `2..=17`
+    /// and `context_history_size` in `1..=2048`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
@@ -203,124 +242,184 @@ impl WatermarkDetector {
     }
 
     fn from_vllm_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
-        let algorithm = match profile.resolve()? {
-            VllmSchemeId::GumbelPhiloxV1 => VllmDetectorKind::Gumbel { key: profile.key },
-            VllmSchemeId::DualKeyGumbelPhiloxV1 => {
-                let VllmAlgorithm::DualKeyGumbel { alpha } = profile.algorithm else {
-                    return Err(ResolveError::UnsupportedProfile.into());
-                };
-                VllmDetectorKind::DualKeyGumbel {
-                    key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, profile.key),
-                    key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, profile.key),
-                    alpha,
-                }
-            }
-        };
-
-        let kind = DetectorKind::Vllm {
-            algorithm,
-            context: VllmContextPolicy {
-                context_width: profile.context_width,
-                deduplicate_contexts: profile.deduplicate_contexts,
+        let algorithm = match (profile.resolve()?, &profile.algorithm) {
+            (
+                GumbelPhiloxV1,
+                VllmAlgorithm::Gumbel {
+                    key,
+                    context_width,
+                    deduplicate_contexts,
+                    ..
+                },
+            ) => VllmDetectorKind::Gumbel {
+                key: *key,
+                context: VllmContextPolicy {
+                    context_width: *context_width,
+                    deduplicate_contexts: *deduplicate_contexts,
+                },
             },
+            (
+                DualKeyGumbelPhiloxV1,
+                VllmAlgorithm::DualKeyGumbel {
+                    key,
+                    alpha,
+                    context_width,
+                    deduplicate_contexts,
+                    ..
+                },
+            ) => VllmDetectorKind::DualKeyGumbel {
+                key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, *key),
+                key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, *key),
+                alpha: *alpha,
+                context: VllmContextPolicy {
+                    context_width: *context_width,
+                    deduplicate_contexts: *deduplicate_contexts,
+                },
+            },
+            _ => return Err(ResolveError::UnsupportedProfile.into()),
         };
 
+        let kind = DetectorKind::Vllm(algorithm);
         Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
     fn from_sglang_profile(profile: &SglangProfile) -> Result<Self, BuildError> {
-        let algorithm = match profile.resolve()? {
-            SglangSchemeId::GumbelMurmurHash3V1 => SglangDetectorKind::Gumbel { key: profile.key },
-            SglangSchemeId::DualKeyGumbelMurmurHash3V1 => {
-                let SglangAlgorithm::DualKeyGumbel {
+        let algorithm = match (profile.resolve()?, &profile.algorithm) {
+            (
+                GumbelMurmurHash3V1,
+                SglangAlgorithm::Gumbel {
+                    key,
+                    context_window,
+                    max_contexts,
+                    ..
+                },
+            ) => SglangDetectorKind::Gumbel {
+                key: *key,
+                context: SglangGumbelContextPolicy {
+                    context_window: *context_window,
+                    max_contexts: *max_contexts,
+                },
+            },
+            (
+                DualKeyGumbelMurmurHash3V1,
+                SglangAlgorithm::DualKeyGumbel {
+                    key_a,
                     key_b,
                     mixing_probability,
-                } = profile.algorithm
-                else {
-                    return Err(ResolveError::UnsupportedProfile.into());
-                };
-                SglangDetectorKind::DualKeyGumbel {
-                    key_a: profile.key,
-                    key_b,
-                    mixing_probability,
+                    context_window,
+                    max_contexts,
+                    ..
+                },
+            ) => SglangDetectorKind::DualKeyGumbel {
+                key_a: *key_a,
+                key_b: *key_b,
+                mixing_probability: *mixing_probability,
+                context: SglangGumbelContextPolicy {
+                    context_window: *context_window,
+                    max_contexts: *max_contexts,
+                },
+            },
+            (
+                SynthIdV1,
+                SglangAlgorithm::SynthId {
+                    keys,
+                    ngram_len,
+                    context_history_size,
+                    skip_first_ngram_calls,
+                },
+            ) => {
+                let hash_iv = compute_hash_iv(keys)?;
+                SglangDetectorKind::SynthId {
+                    hash_iv,
+                    keys: keys.clone(),
+                    context: SglangSynthIdContextPolicy {
+                        ngram_len: *ngram_len,
+                        context_history_size: *context_history_size,
+                        skip_first_ngram_calls: *skip_first_ngram_calls,
+                    },
                 }
             }
+            _ => return Err(ResolveError::UnsupportedProfile.into()),
         };
 
-        let kind = DetectorKind::Sglang {
-            algorithm,
-            context: SglangContextPolicy {
-                context_window: profile.context_window,
-                max_contexts: profile.max_contexts,
-            },
-        };
-
+        let kind = DetectorKind::Sglang(algorithm);
         Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
     fn collect_scores(&self, token_ids: &[u32], prompt_token_ids: &[u32]) -> (usize, f64) {
         match &self.kind {
-            DetectorKind::Vllm { algorithm, context } => {
+            // vLLM
+            DetectorKind::Vllm(VllmDetectorKind::Gumbel { key, context }) => {
                 let tokens = context.prepare_inputs(token_ids);
                 let windows = context.windows(&tokens);
 
-                match algorithm {
-                    // vLLM Gumbel
-                    VllmDetectorKind::Gumbel { key } => {
-                        accumulate_scores(windows, |context, token| {
-                            DetectorKind::vllm_gumbel_score(*key, context, token as u32)
-                        })
-                    }
-                    // vLLM dual-key Gumbel
-                    VllmDetectorKind::DualKeyGumbel {
-                        key_a,
-                        key_b,
-                        alpha,
-                    } => accumulate_scores(windows, |context, token| {
-                        let s_a = DetectorKind::vllm_gumbel_score(*key_a, context, token as u32);
-                        let s_b = DetectorKind::vllm_gumbel_score(*key_b, context, token as u32);
-                        (1.0 - alpha) * s_a + alpha * s_b
-                    }),
-                }
+                accumulate_scores(windows, |context, token| {
+                    DetectorKind::vllm_gumbel_score(*key, context, token as u32)
+                })
             }
-            DetectorKind::Sglang { algorithm, context } => {
+            DetectorKind::Vllm(VllmDetectorKind::DualKeyGumbel {
+                key_a,
+                key_b,
+                alpha,
+                context,
+            }) => {
+                let tokens = context.prepare_inputs(token_ids);
+                let windows = context.windows(&tokens);
+
+                accumulate_scores(windows, |context, token| {
+                    let s_a = DetectorKind::vllm_gumbel_score(*key_a, context, token as u32);
+                    let s_b = DetectorKind::vllm_gumbel_score(*key_b, context, token as u32);
+                    (1.0 - alpha) * s_a + alpha * s_b
+                })
+            }
+
+            // SGLang
+            DetectorKind::Sglang(SglangDetectorKind::Gumbel { key, context }) => {
                 let (tokens, prompt_len) = context.prepare_inputs(token_ids, prompt_token_ids);
                 let windows = context.windows(&tokens, prompt_len);
 
-                match algorithm {
-                    // SGLang Aaronson Gumbel
-                    SglangDetectorKind::Gumbel { key } => {
-                        accumulate_scores(windows, |context, token| {
-                            let context_hash = murmur3_words(context);
-                            DetectorKind::sglang_gumbel_score(*key, context_hash, token)
-                        })
-                    }
-                    // SGlang dual-key Aaronson-Gumbel
-                    SglangDetectorKind::DualKeyGumbel {
-                        key_a,
-                        key_b,
-                        mixing_probability,
-                    } => {
-                        let mixing_threshold = (*mixing_probability * 2_f64.powi(32)) as u32;
-                        accumulate_scores(windows, |context, token| {
-                            let context_hash = murmur3_words(context);
-                            let coin = position_coin(*key_a, *key_b, context_hash);
-                            let key = if coin < mixing_threshold {
-                                *key_a
-                            } else {
-                                *key_b
-                            };
-                            DetectorKind::sglang_gumbel_score(key, context_hash, token)
-                        })
-                    }
-                }
+                accumulate_scores(windows, |context, token| {
+                    let context_hash = murmur3_words(context);
+                    DetectorKind::sglang_gumbel_score(*key, context_hash, token)
+                })
+            }
+            DetectorKind::Sglang(SglangDetectorKind::DualKeyGumbel {
+                key_a,
+                key_b,
+                mixing_probability,
+                context,
+            }) => {
+                let (tokens, prompt_len) = context.prepare_inputs(token_ids, prompt_token_ids);
+                let windows = context.windows(&tokens, prompt_len);
+                let mixing_threshold = (*mixing_probability * 2_f64.powi(32)) as u32;
+                accumulate_scores(windows, |context, token| {
+                    let context_hash = murmur3_words(context);
+                    let coin = position_coin(*key_a, *key_b, context_hash);
+                    let key = if coin < mixing_threshold {
+                        *key_a
+                    } else {
+                        *key_b
+                    };
+                    DetectorKind::sglang_gumbel_score(key, context_hash, token)
+                })
+            }
+            DetectorKind::Sglang(SglangDetectorKind::SynthId {
+                keys,
+                hash_iv,
+                context,
+            }) => {
+                let tokens = context.prepare_inputs(token_ids);
+                let windows = context.scored_windows(&tokens, *hash_iv);
+                accumulate_scores(windows, |context_hash, token| {
+                    crate::synthid::synthid_score(context_hash, token, keys)
+                })
             }
         }
     }
 
     /// Score completion tokens without a prompt.
     ///
-    /// Equivalent to [`Self::detect_with_prompt`] with an empty prompt. SGLang
+    /// Equivalent to [`Self::detect_with_prompt`] with an empty prompt. SGLang Gumbel
     /// uses the first `context_window` tokens as context only. vLLM pads
     /// missing context with `-1` and can score the first token.
     ///
@@ -332,12 +431,12 @@ impl WatermarkDetector {
     /// Score completion tokens using the original prompt as initial context.
     ///
     /// Pass the completion and prompt separately. Prompt tokens are never scored.
-    /// SGLang keeps up to `context_window` tokens from the end of the prompt.
+    /// SGLang Gumbel keeps up to `context_window` tokens from the end of the prompt.
     /// Even a single prompt token lets it score the first completion token.
     /// With an empty prompt, scoring starts after a full context window.
-    /// SGLang scores each distinct context once, up to `max_contexts`.
+    /// Both SGLang Gumbel variants score each distinct context once, up to `max_contexts`.
     ///
-    /// Both vLLM schemes ignore the prompt and return the same result as
+    /// SGLang SynthID and both vLLM schemes ignore the prompt and return the same result as
     /// [`Self::detect`]. If no tokens are scored, the p-value is 1.
     ///
     /// # Examples
@@ -349,11 +448,12 @@ impl WatermarkDetector {
     ///
     /// let detector = WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
     ///     release: SglangRelease::V1_0_1,
-    ///     algorithm: SglangAlgorithm::Gumbel,
-    ///     prf: SglangPrf::MurmurHash3,
-    ///     key: 42,
-    ///     context_window: 2,
-    ///     max_contexts: 4096,
+    ///     algorithm: SglangAlgorithm::Gumbel {
+    ///         prf: SglangPrf::MurmurHash3,
+    ///         key: 42,
+    ///         context_window: 2,
+    ///         max_contexts: 4096,
+    ///     },
     ///     threshold: 0.01,
     /// })).unwrap();
     ///
@@ -379,17 +479,49 @@ mod tests {
     use super::*;
     use crate::{SglangPrf, SglangRelease, VllmPrf, VllmProfile, VllmRelease};
 
+    #[test]
+    fn synthid_rejects_invalid_settings() {
+        use ConfigError::{
+            DuplicateSynthIdKeys, InvalidNumberOfSynthIdKeys, InvalidSynthIdContextHistorySize,
+            InvalidSynthIdNgramLen,
+        };
+        for (keys, ngram_len, context_history_size, expected) in [
+            (vec![], 5, 1024, InvalidNumberOfSynthIdKeys),
+            ((0..65).collect(), 5, 1024, InvalidNumberOfSynthIdKeys),
+            (vec![-1, 0, -1], 5, 1024, DuplicateSynthIdKeys),
+            (vec![1], 1, 1024, InvalidSynthIdNgramLen),
+            (vec![1], 18, 1024, InvalidSynthIdNgramLen),
+            (vec![1], 5, 0, InvalidSynthIdContextHistorySize),
+            (vec![1], 5, 2049, InvalidSynthIdContextHistorySize),
+        ] {
+            let profile = Profile::Sglang(SglangProfile {
+                release: SglangRelease::V1_0_1,
+                algorithm: SglangAlgorithm::SynthId {
+                    keys,
+                    ngram_len,
+                    context_history_size,
+                    skip_first_ngram_calls: false,
+                },
+                threshold: 0.01,
+            });
+            assert_eq!(
+                WatermarkDetector::from_profile(&profile).err(),
+                Some(BuildError::Config(expected))
+            );
+        }
+    }
+
     fn sglang_dual_detector(mixing_probability: f64) -> Result<WatermarkDetector, BuildError> {
         WatermarkDetector::from_profile(&Profile::Sglang(SglangProfile {
             release: SglangRelease::V1_0_1,
             algorithm: SglangAlgorithm::DualKeyGumbel {
+                prf: SglangPrf::MurmurHash3,
+                key_a: 42,
                 key_b: 0x8000_0000_0000_002B,
                 mixing_probability,
+                context_window: 2,
+                max_contexts: 4096,
             },
-            prf: SglangPrf::MurmurHash3,
-            key: 42,
-            context_window: 2,
-            max_contexts: 4096,
             threshold: 0.01,
         }))
     }
@@ -434,21 +566,27 @@ mod tests {
         assert_eq!(score(coin + 1.0), key_score(42));
     }
 
-    fn dual_key_profile(alpha: f64) -> VllmProfile {
+    fn dual_key_profile(
+        alpha: f64,
+        context_width: usize,
+        deduplicate_contexts: bool,
+    ) -> VllmProfile {
         VllmProfile {
             release: VllmRelease::V0_35_0,
-            algorithm: VllmAlgorithm::DualKeyGumbel { alpha },
-            prf: VllmPrf::Philox,
-            key: 42,
-            context_width: 2,
-            deduplicate_contexts: true,
+            algorithm: VllmAlgorithm::DualKeyGumbel {
+                prf: VllmPrf::Philox,
+                key: 42,
+                alpha,
+                context_width,
+                deduplicate_contexts,
+            },
             threshold: 0.01,
         }
     }
 
     #[test]
     fn dual_key_matches_vllm_basic_across_alpha_values() {
-        // basic_alpha_* in tests/fixtures/vllm/0.35.0/dual_key_gumbel.json
+        // basic_alpha_* in tests/fixtures/tokens/vllm/0.35.0/dual_key_gumbel.json
         for (alpha, score, p_value) in [
             (0.0, 4.789051663244175, 0.47825347906764226),
             (0.1, 4.675252649246964, 0.5110813219010863),
@@ -458,7 +596,8 @@ mod tests {
             (1.0, 3.6510615232720713, 0.6966479006609824),
         ] {
             let detector =
-                WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))).unwrap();
+                WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha, 2, true)))
+                    .unwrap();
             let result = detector.detect(&[7, 11, 13, 7, 11, 17]);
             assert_eq!(result.num_scored_tokens, 5, "alpha={alpha}");
             assert!(
@@ -477,11 +616,7 @@ mod tests {
     fn dual_key_scales_score_for_fractional_gamma_shape() {
         // vLLM 0.35.0 long_repeated_all_scored_alpha_0.8. Omitting the score
         // scaling changes the decision at the 0.01 threshold.
-        let profile = Profile::Vllm(VllmProfile {
-            context_width: 4,
-            deduplicate_contexts: false,
-            ..dual_key_profile(0.8)
-        });
+        let profile = Profile::Vllm(dual_key_profile(0.8, 4, false));
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
         let result = detector.detect(&[7, 11, 13, 17, 19, 23, 29, 31].repeat(10));
         let score = 112.06080745374041;
@@ -497,7 +632,9 @@ mod tests {
         for alpha in [-0.1, 1.1, f64::NAN, f64::NEG_INFINITY, f64::INFINITY] {
             assert!(
                 matches!(
-                    WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(alpha))),
+                    WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(
+                        alpha, 2, true
+                    ))),
                     Err(BuildError::Config(ConfigError::InvalidAlpha))
                 ),
                 "alpha={alpha}"
@@ -511,13 +648,13 @@ mod tests {
         context_width: usize,
     ) -> Result<WatermarkDetector, ConfigError> {
         WatermarkDetector::new(
-            DetectorKind::Vllm {
-                algorithm: VllmDetectorKind::Gumbel { key: 42 },
+            DetectorKind::Vllm(VllmDetectorKind::Gumbel {
+                key: 42,
                 context: VllmContextPolicy {
                     context_width,
                     deduplicate_contexts,
                 },
-            },
+            }),
             threshold,
         )
     }

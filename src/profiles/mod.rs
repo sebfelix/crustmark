@@ -73,27 +73,33 @@ mod tests {
             SglangRelease::V1_0_0,
             SglangRelease::V1_0_1,
         ] {
-            let profile = SglangProfile {
+            let profile = Profile::Sglang(SglangProfile {
                 release,
-                algorithm: SglangAlgorithm::Gumbel,
-                prf: SglangPrf::MurmurHash3,
-                key: 42,
-                context_window: 4,
-                max_contexts: 4096,
+                algorithm: SglangAlgorithm::Gumbel {
+                    prf: SglangPrf::MurmurHash3,
+                    key: 42,
+                    context_window: 4,
+                    max_contexts: 4096,
+                },
                 threshold: 0.01,
-            };
-            assert_eq!(Profile::Sglang(profile).commit(), release.commit());
+            });
+            assert_eq!(profile.commit(), release.commit());
             assert_eq!(
-                resolve(&Profile::Sglang(profile)),
+                resolve(&profile),
                 Ok(SchemeId::Sglang(SglangSchemeId::GumbelMurmurHash3V1)),
                 "SGLang {release}"
             );
             let dual = SglangProfile {
                 algorithm: SglangAlgorithm::DualKeyGumbel {
+                    prf: SglangPrf::MurmurHash3,
+                    key_a: 42,
                     key_b: 43,
                     mixing_probability: 0.5,
+                    context_window: 4,
+                    max_contexts: 4096,
                 },
-                ..profile
+                release,
+                threshold: 0.01,
             };
             assert_eq!(
                 resolve(&Profile::Sglang(dual)),
@@ -104,27 +110,56 @@ mod tests {
     }
 
     #[test]
+    fn resolves_sglang_synthid_only_for_supported_releases() {
+        let algorithm = SglangAlgorithm::SynthId {
+            keys: vec![1, 2],
+            ngram_len: 5,
+            context_history_size: 1024,
+            skip_first_ngram_calls: false,
+        };
+        assert_eq!(algorithm.to_string(), "synthid");
+        for release in [
+            SglangRelease::V0_5_22,
+            SglangRelease::V0_5_23,
+            SglangRelease::V1_0_0,
+            SglangRelease::V1_0_1,
+        ] {
+            let profile = Profile::Sglang(SglangProfile {
+                release,
+                algorithm: algorithm.clone(),
+                threshold: 0.01,
+            });
+            let expected = match release {
+                SglangRelease::V1_0_1 => Ok(SchemeId::Sglang(SglangSchemeId::SynthIdV1)),
+                _ => Err(ResolveError::UnsupportedProfile),
+            };
+            assert_eq!(resolve(&profile), expected, "SGLang {release}");
+        }
+    }
+
+    #[test]
     fn test_resolve_profiles() {
-        let valid_vllm_gumbel_v1 = VllmProfile {
-            release: VllmRelease::V0_35_0,
-            algorithm: Gumbel,
-            prf: Philox,
-            key: 42,
-            context_width: 2,
-            deduplicate_contexts: true,
+        let release = VllmRelease::V0_35_0;
+        let profile = VllmProfile {
+            release,
+            algorithm: Gumbel {
+                prf: Philox,
+                key: 42,
+                context_width: 2,
+                deduplicate_contexts: true,
+            },
             threshold: 0.01,
         };
+        let invalid_threshold = VllmProfile {
+            threshold: 0.0,
+            ..profile.clone()
+        };
+        let profile = Profile::Vllm(profile);
+        assert_eq!(profile.commit(), release.commit());
         assert_eq!(
-            Profile::Vllm(valid_vllm_gumbel_v1).commit(),
-            valid_vllm_gumbel_v1.release.commit()
-        );
-        assert_eq!(
-            resolve(&Profile::Vllm(valid_vllm_gumbel_v1)),
+            resolve(&profile),
             Ok(SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1))
         );
-
-        let mut invalid_threshold = valid_vllm_gumbel_v1;
-        invalid_threshold.threshold = 0.0;
 
         assert!(matches!(
             WatermarkDetector::from_profile(&Profile::Vllm(invalid_threshold)),

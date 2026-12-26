@@ -4,11 +4,12 @@ fn main() {
     let threshold = 0.01;
     let profile = Profile::Vllm(VllmProfile {
         release: VllmRelease::V0_35_0,
-        algorithm: VllmAlgorithm::Gumbel,
-        prf: VllmPrf::Philox,
-        key: 42,
-        context_width: 4,
-        deduplicate_contexts: true,
+        algorithm: VllmAlgorithm::Gumbel {
+            prf: VllmPrf::Philox,
+            key: 42,
+            context_width: 4,
+            deduplicate_contexts: true,
+        },
         threshold,
     });
 

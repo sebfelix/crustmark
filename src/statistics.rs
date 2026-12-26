@@ -28,9 +28,27 @@ pub(crate) fn gamma_survival(score: f64, shape: f64) -> f64 {
     spec_math::cephes64::igamc(shape, score)
 }
 
+pub(crate) fn binomial_survival(successes: usize, trials: usize) -> f64 {
+    if successes == 0 {
+        return 1.0;
+    }
+    spec_math::cephes64::bdtrc((successes - 1) as f64, trials as isize, 0.5)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binomial_survival_includes_observed_successes() {
+        assert_eq!(binomial_survival(0, 0), 1.0);
+        assert_eq!(binomial_survival(0, 12), 1.0);
+        // Of 4096 equally likely outcomes, 2510 have at least six successes.
+        for (successes, outcomes) in [(1, 4095.0), (6, 2510.0), (12, 1.0)] {
+            let expected = outcomes / 4096.0;
+            assert!((binomial_survival(successes, 12) - expected).abs() < 1e-14);
+        }
+    }
 
     #[test]
     fn test_gamma_survival_integer_shape() {
