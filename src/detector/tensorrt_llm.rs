@@ -1,0 +1,77 @@
+use crate::context::TensorRtLlmContextPolicy;
+use crate::prf::tensorrt_llm::{context_seed, philox_uniform, secondary_key};
+use crate::statistics::gamma_survival_integer_shape;
+use crate::{TensorRtLlmAlgorithm, TensorRtLlmProfile, TensorRtLlmSchemeId};
+
+pub(super) struct TensorRtLlmDetector {
+    primary: u64,
+    secondary: Option<u64>,
+    pub(super) context: TensorRtLlmContextPolicy,
+}
+
+impl TensorRtLlmDetector {
+    pub(super) fn from_profile(profile: &TensorRtLlmProfile) -> Self {
+        let (TensorRtLlmAlgorithm::Gumbel {
+            key,
+            context_width,
+            deduplicate_contexts,
+            deduplicate_contexts_max_history,
+            ..
+        }
+        | TensorRtLlmAlgorithm::GumbelDualKey {
+            key,
+            context_width,
+            deduplicate_contexts,
+            deduplicate_contexts_max_history,
+            ..
+        }) = &profile.algorithm;
+        let secondary = match profile.resolve() {
+            TensorRtLlmSchemeId::GumbelPhiloxV1 => None,
+            TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1 => Some(secondary_key(*key)),
+        };
+        Self {
+            primary: *key,
+            secondary,
+            context: TensorRtLlmContextPolicy {
+                context_width: *context_width,
+                deduplicate_contexts: *deduplicate_contexts,
+                deduplicate_contexts_max_history: *deduplicate_contexts_max_history,
+            },
+        }
+    }
+
+    pub(super) fn evaluate(&self, ids: &[u32], prompt: Option<&[u32]>) -> (usize, f64, f64) {
+        let (tokens, first) = self.context.prepare_inputs(ids, prompt);
+        let windows = self.context.windows(&tokens, first, prompt);
+        let mut count = 0;
+        let mut primary = 0.0;
+        let mut secondary = 0.0;
+        for (_, context, token) in windows {
+            count += 1;
+            primary += score(self.primary, context, token);
+            if let Some(key) = self.secondary {
+                secondary += score(key, context, token);
+            }
+        }
+        let p_primary = gamma_survival_integer_shape(primary, count);
+        if self.secondary.is_none() || count == 0 {
+            return (count, primary, p_primary);
+        }
+
+        // NVIDIA tests the primary key alone and both keys together. Report
+        // the winning test's score per key and correct for the two tests.
+        let combined = primary + secondary;
+        let p_both = gamma_survival_integer_shape(combined, 2 * count);
+        let (score, p) = if p_primary <= p_both {
+            (primary, p_primary)
+        } else {
+            (0.5 * combined, p_both)
+        };
+        (count, score, (2.0 * p).min(1.0))
+    }
+}
+
+fn score(key: u64, context: &[u32], token: u32) -> f64 {
+    let uniform = philox_uniform(context_seed(key, context), token);
+    -f64::from(-uniform).ln_1p()
+}

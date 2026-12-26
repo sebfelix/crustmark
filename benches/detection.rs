@@ -2,8 +2,9 @@ use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use crustmark::{
-    Profile, SglangAlgorithm, SglangPrf, SglangProfile, VllmAlgorithm, VllmPrf, VllmProfile,
-    VllmRelease, WatermarkDetector,
+    Profile, SglangAlgorithm, SglangPrf, SglangProfile, TensorRtLlmAlgorithm,
+    TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile, TensorRtLlmRelease,
+    VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
 };
 
 const QWEN_FIXTURE: &str =
@@ -33,6 +34,14 @@ fn vllm_profile(algorithm: VllmAlgorithm) -> Profile {
 fn sglang_profile(algorithm: SglangAlgorithm) -> Profile {
     Profile::Sglang(SglangProfile {
         release: crustmark::SglangRelease::V1_0_1,
+        algorithm,
+        threshold: 0.01,
+    })
+}
+
+fn tensorrt_llm_profile(algorithm: TensorRtLlmAlgorithm) -> Profile {
+    Profile::TensorRtLlm(TensorRtLlmProfile {
+        release: TensorRtLlmRelease::V1_4_0Rc7,
         algorithm,
         threshold: 0.01,
     })
@@ -86,6 +95,26 @@ fn bench_detection(c: &mut Criterion) {
                 context_window: 4,
                 max_contexts: 4096,
                 mixing_probability: 0.25,
+            }),
+        ),
+        (
+            "tensorrt_llm_gumbel",
+            tensorrt_llm_profile(TensorRtLlmAlgorithm::Gumbel {
+                prf: TensorRtLlmPrf::Philox,
+                key: 42,
+                context_width: 4,
+                deduplicate_contexts: TensorRtLlmDeduplication::SingleTurn,
+                deduplicate_contexts_max_history: Some(8192),
+            }),
+        ),
+        (
+            "tensorrt_llm_gumbel_dual_key",
+            tensorrt_llm_profile(TensorRtLlmAlgorithm::GumbelDualKey {
+                prf: TensorRtLlmPrf::Philox,
+                key: 42,
+                context_width: 4,
+                deduplicate_contexts: TensorRtLlmDeduplication::SingleTurn,
+                deduplicate_contexts_max_history: Some(8192),
             }),
         ),
     ];

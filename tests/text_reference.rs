@@ -2,7 +2,8 @@ use crustmark::{Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, Water
 
 #[cfg(feature = "text")]
 use crustmark::{
-    BuildError, ConfigError, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, TextDetector,
+    BuildError, ConfigError, ConfigParameter, SglangAlgorithm, SglangPrf, SglangProfile,
+    SglangRelease, TextDetector,
 };
 
 #[cfg(feature = "hub")]
@@ -282,7 +283,9 @@ fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
 
     assert!(matches!(
         TextDetector::from_profile(&invalid_profile, tokenizer),
-        Err(BuildError::Config(ConfigError::InvalidContextWidth))
+        Err(BuildError::Config(ConfigError::Zero {
+            parameter: ConfigParameter::ContextWidth
+        }))
     ));
 }
 
@@ -296,7 +299,9 @@ fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
     assert!(matches!(
         TextDetector::from_spec(&Profile::Vllm(profile(42, 0, 0.01)), &spec),
         Err(TextBuildError::Detector(BuildError::Config(
-            ConfigError::InvalidContextWidth
+            ConfigError::Zero {
+                parameter: ConfigParameter::ContextWidth
+            }
         )))
     ));
 }

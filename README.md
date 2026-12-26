@@ -1,12 +1,13 @@
 # Crustmark 🦀
 
-Crustmark detects watermarks in token IDs or text from two inference engines.
+Crustmark detects watermarks in token IDs or text from three inference engines.
 
 | Engine | Verified releases | Algorithms | PRF |
 | --- | --- | --- | --- |
 | vLLM | 0.30.0–0.35.0 | Gumbel-max and dual-key Gumbel-max | Philox |
 | SGLang | 0.5.22, 0.5.23, 1.0.0, 1.0.1 | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
 | SGLang | 1.0.1 | SynthID (`synthid`) | SynthID 64-bit hash |
+| TensorRT-LLM | 1.4.0rc7 (release candidate) | Gumbel and dual-key Gumbel | Philox |
 
 See the [compatibility matrix](docs/compatibility.md) for verified releases and numerical tolerances.
 
@@ -166,10 +167,46 @@ one-sided binomial p-value. Each eligible n-gram counts only once per detection,
 even when its context has left SGLang's history window. See [SynthID compatibility](docs/compatibility.md#synthid)
 for the scope of verification.
 
+## Detect a watermark in TensorRT-LLM token IDs
+
+Use `TensorRtLlmAlgorithm::Gumbel` for `gumbel` or `GumbelDualKey` for
+`gumbel_dual_key`. Both variants take the same fields. The dual-key detector
+derives the second key and runs two tests without requiring `alpha`.
+TensorRT-LLM classifies a result as watermarked when `p_value < threshold`.
+
+```rust
+use crustmark::{
+    Profile, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
+    TensorRtLlmProfile, TensorRtLlmRelease, WatermarkDetector,
+};
+
+let profile = Profile::TensorRtLlm(TensorRtLlmProfile {
+    release: TensorRtLlmRelease::V1_4_0Rc7,
+    algorithm: TensorRtLlmAlgorithm::GumbelDualKey {
+        prf: TensorRtLlmPrf::Philox,
+        key: 42,
+        context_width: 2,
+        deduplicate_contexts: TensorRtLlmDeduplication::SingleTurn,
+        deduplicate_contexts_max_history: Some(8192),
+    },
+    threshold: 0.01,
+});
+let detector = WatermarkDetector::from_profile(&profile).unwrap();
+let ids = [7, 11, 13, 7, 11, 17];
+let result = detector.detect(&ids);
+assert_eq!(result.num_scored_tokens, 3);
+assert!((result.p_value - 0.5738796435271054).abs() < 1e-12);
+assert_eq!(detector.detect_with_prompt(&ids, &[]).num_scored_tokens, 5);
+```
+
+Use `detect` when the prompt is unknown. An explicitly empty prompt passed to
+`detect_with_prompt` enables padding. The `All` policy always skips the first
+`context_width` completion positions. See [TensorRT-LLM compatibility](docs/compatibility.md#tensorrt-llm).
+
 ## Detect a watermark in text
 
 Use `TextDetector::detect_text` with the same tokenizer and revision used for generation.
-For SGLang Gumbel, call `detect_text_with_prompt(completion, prompt)` when the prompt is available.
+For SGLang Gumbel and TensorRT-LLM, call `detect_text_with_prompt(completion, prompt)` when the prompt is available.
 The [text example](examples/tokenize.rs) loads a pinned Hugging Face tokenizer with
 `TextDetector::from_spec`. It accepts the same `Profile` as the token detector.
 When the original token IDs are available, use them directly. Re-encoding visible
@@ -193,15 +230,15 @@ Open `target/criterion/report/index.html` to explore the results.
 | `repeated` | 100, 1,000, 4,096 | IDs 0 through 15 repeated cyclically to exercise context deduplication |
 | `qwen` | 400 | The unmarked essay from the [Qwen3-0.6B fixture](tests/fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json) |
 
-Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0 and
-SGLang 1.0.1, plus SGLang SynthID with eight keys. Criterion times one `WatermarkDetector::detect` call without a
+Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0,
+SGLang 1.0.1 and TensorRT-LLM 1.4.0rc7, plus SGLang SynthID with eight keys. Criterion times one `WatermarkDetector::detect` call without a
 prompt. Detector construction, JSON parsing and input preparation happen
 outside the timed loop.
 
 Throughput counts all input tokens, including those skipped during scoring.
 All profiles use four-token contexts. Gumbel scores each distinct context once.
 For `repeated`, vLLM scores 20 positions including four with padding.
-SGLang Gumbel uses the first four tokens as context only and scores 16 positions.
+SGLang Gumbel and TensorRT-LLM use the first four tokens as context only and score 16 positions.
 SynthID starts with four zeros and retains 1,024 context hashes. The first
 input token is zero, so the first two positions share the same context.
 
