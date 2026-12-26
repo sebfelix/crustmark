@@ -195,3 +195,133 @@ fn text_preserves_missing_empty_and_nonempty_prompts() {
         }
     }
 }
+
+mod generated_text {
+    use super::*;
+
+    const MODEL: &str = "Qwen/Qwen3-0.6B";
+    const REVISION: &str = "c1899de289a04d12100db370d81485cdf75e47ca";
+    const FIXTURES: [(&str, &str); 2] = [
+        (
+            "gumbel_dual_key",
+            include_str!(
+                "fixtures/text/tensorrt_llm/1.4.0rc7/gumbel_dual_key_qwen3_0_6b_generated.json"
+            ),
+        ),
+        (
+            "gumbel",
+            include_str!("fixtures/text/tensorrt_llm/1.4.0rc7/gumbel_qwen3_0_6b_generated.json"),
+        ),
+    ];
+
+    #[test]
+    fn qwen_tokens_match_nvidia_for_correct_wrong_and_unmarked_cases() {
+        for (algorithm, json) in FIXTURES {
+            let data: Value = serde_json::from_str(json).unwrap();
+            let release = TensorRtLlmRelease::V1_4_0Rc7;
+            assert_eq!(data["engine"], "tensorrt_llm");
+            assert_eq!(data["version"], release.to_string());
+            assert_eq!(data["commit"], release.commit());
+            assert_eq!(data["algorithm"], algorithm);
+            assert_eq!(data["tokenizer"]["repo_id"], MODEL);
+            assert_eq!(data["tokenizer"]["commit"], REVISION);
+            let cases = data["references"].as_array().unwrap();
+            assert_eq!(cases.len(), 2);
+            for (name, marked) in [
+                ("generated_watermarked_essay", true),
+                ("generated_unmarked_essay", false),
+            ] {
+                let case = cases.iter().find(|c| c["name"] == name).unwrap();
+                let input = &case["in"];
+                let meta = &case["generation"];
+                assert_eq!(meta["model_repo_id"], MODEL);
+                assert_eq!(meta["model_commit"], REVISION);
+                assert_eq!(meta["watermarking"], marked);
+                assert_eq!(input["p_value_threshold"], 0.01);
+                let mut ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();
+                let prompt: Vec<u32> = from_value(input["prompt_token_ids"].clone()).unwrap();
+                assert!(!prompt.is_empty());
+                let label = format!("{algorithm}/{name}");
+                let detector = WatermarkDetector::from_profile(&Profile::TensorRtLlm(profile(
+                    algorithm, input,
+                )))
+                .unwrap();
+                assert_eq!(case["out"]["is_watermarked"], marked);
+                check_result(
+                    detector.detect_with_prompt(&ids, &prompt),
+                    &case["out"],
+                    ids.len(),
+                    &label,
+                );
+                if marked {
+                    let wrong = &case["alternate_detections"][0];
+                    assert_ne!(input["key"], wrong["key"]);
+                    let key = wrong["key"].as_u64().unwrap();
+                    let wrong_detector = WatermarkDetector::from_profile(&Profile::TensorRtLlm(
+                        profile_with_key(algorithm, input, key),
+                    ))
+                    .unwrap();
+                    assert_eq!(wrong["out"]["is_watermarked"], false);
+                    check_result(
+                        wrong_detector.detect_with_prompt(&ids, &prompt),
+                        &wrong["out"],
+                        ids.len(),
+                        &format!("{label}/wrong_key"),
+                    );
+                }
+                let terminal: Vec<u32> = from_value(meta["terminal_token_ids"].clone()).unwrap();
+                ids.extend(terminal);
+                assert!(
+                    (meta["min_tokens"].as_u64().unwrap()..=meta["max_tokens"].as_u64().unwrap())
+                        .contains(&(ids.len() as u64))
+                );
+                assert_eq!(meta["output_token_count"], ids.len());
+                let full = &meta["full_output_detection"];
+                assert_eq!(full["is_watermarked"], marked);
+                check_result(
+                    detector.detect_with_prompt(&ids, &prompt),
+                    full,
+                    ids.len(),
+                    &format!("{label}/full"),
+                );
+            }
+        }
+    }
+
+    #[cfg(feature = "hub")]
+    #[test]
+    #[ignore = "downloads a pinned tokenizer from the Hugging Face Hub"]
+    fn pinned_qwen_text_matches_tensorrt_llm() {
+        let tokenizer = crustmark::TokenizerSpec {
+            repo_id: MODEL.into(),
+            commit: REVISION.into(),
+        }
+        .load()
+        .unwrap();
+        for (algorithm, json) in FIXTURES {
+            let data: Value = serde_json::from_str(json).unwrap();
+            for case in data["references"].as_array().unwrap() {
+                let input = &case["in"];
+                let text = input["text"].as_str().unwrap();
+                let prompt = case["generation"]["rendered_prompt"].as_str().unwrap();
+                let detector = crustmark::TextDetector::from_profile(
+                    &Profile::TensorRtLlm(profile(algorithm, input)),
+                    tokenizer.clone(),
+                )
+                .unwrap();
+                let ids = detector.token_ids(text).unwrap();
+                assert_eq!(serde_json::json!(ids), input["token_ids"]);
+                assert_eq!(
+                    serde_json::json!(detector.token_ids(prompt).unwrap()),
+                    input["prompt_token_ids"]
+                );
+                check_result(
+                    detector.detect_text_with_prompt(text, prompt).unwrap(),
+                    &case["out"],
+                    ids.len(),
+                    algorithm,
+                );
+            }
+        }
+    }
+}
