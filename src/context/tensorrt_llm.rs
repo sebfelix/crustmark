@@ -34,6 +34,17 @@ impl TensorRtLlmContextPolicy {
         (Cow::Owned(tokens), 0)
     }
 
+    fn prompt_windows<'a>(&self, prompt: &'a [u32]) -> impl ExactSizeIterator<Item = &'a [u32]> {
+        // Keep enough leading tokens to form the oldest context still in scope.
+        let start = match self.deduplicate_contexts_max_history {
+            Some(limit) => prompt
+                .len()
+                .saturating_sub(limit.saturating_add(self.context_width)),
+            None => 0,
+        };
+        prompt[start..].windows(self.context_width + 1)
+    }
+
     pub(crate) fn windows<'a>(
         &self,
         tokens: &'a [u32],
@@ -47,7 +58,7 @@ impl TensorRtLlmContextPolicy {
         if self.deduplicate_contexts == TensorRtLlmDeduplication::All
             && let Some(prompt) = prompt_token_ids
         {
-            let windows = prompt.windows(self.context_width + 1);
+            let windows = self.prompt_windows(prompt);
             offset = windows.len();
 
             for (position, window) in windows.enumerate() {
@@ -185,6 +196,26 @@ mod tests {
             policy.windows(&tokens, first, prompt).collect::<Vec<_>>(),
             [(3, &[11, 13][..], 17)]
         );
+    }
+
+    #[test]
+    fn prompt_history_only_visits_the_retained_suffix() {
+        let prompt: Vec<u32> = (0..100_000).collect();
+        let mut policy = TensorRtLlmContextPolicy {
+            context_width: 4,
+            deduplicate_contexts: TensorRtLlmDeduplication::All,
+            deduplicate_contexts_max_history: Some(8192),
+        };
+        let mut windows = policy.prompt_windows(&prompt);
+        assert_eq!(windows.len(), 8192);
+        assert_eq!(windows.next(), Some(&prompt[91_804..91_809]));
+        assert_eq!(windows.last(), Some(&prompt[99_995..]));
+        assert_eq!(policy.prompt_windows(&prompt[..4]).len(), 0);
+
+        for limit in [None, Some(usize::MAX)] {
+            policy.deduplicate_contexts_max_history = limit;
+            assert_eq!(policy.prompt_windows(&prompt).len(), 99_996);
+        }
     }
 
     #[test]
