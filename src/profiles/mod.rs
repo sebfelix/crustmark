@@ -1,7 +1,9 @@
 mod sglang;
+mod tensorrt_llm;
 mod vllm;
 
 pub use sglang::{SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, SglangSchemeId};
+pub use tensorrt_llm::TensorRtLlmDeduplication;
 pub use vllm::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId};
 
 /// Algorithm semantics shared by compatible provider releases.
@@ -59,7 +61,7 @@ pub fn resolve(profile: &Profile) -> Result<SchemeId, ResolveError> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        detector::{BuildError, ConfigError, WatermarkDetector},
+        BuildError, ConfigError, ConfigParameter, WatermarkDetector,
         profiles::{VllmAlgorithm::Gumbel, VllmPrf::Philox},
     };
 
@@ -163,7 +165,9 @@ mod tests {
 
         assert!(matches!(
             WatermarkDetector::from_profile(&Profile::Vllm(invalid_threshold)),
-            Err(BuildError::Config(ConfigError::InvalidThreshold))
+            Err(BuildError::Config(ConfigError::InvalidOpenProbability {
+                parameter: ConfigParameter::Threshold
+            }))
         ));
     }
 }

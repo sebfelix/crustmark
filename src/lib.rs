@@ -141,6 +141,7 @@
 
 #![warn(missing_docs)]
 
+mod config;
 mod context;
 mod detector;
 mod key_derivation;
@@ -160,7 +161,9 @@ pub use text::{TextBuildError, TokenizerSpec};
 
 pub use profiles::{
     Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
-    SglangSchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId, resolve,
+    SglangSchemeId, TensorRtLlmDeduplication, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease,
+    VllmSchemeId, resolve,
 };
 
-pub use detector::{BuildError, ConfigError, Detection, WatermarkDetector};
+pub use config::{ConfigError, ConfigParameter};
+pub use detector::{BuildError, Detection, WatermarkDetector};

@@ -1,4 +1,4 @@
-use crate::ConfigError;
+use crate::{ConfigError, ConfigParameter};
 
 pub(crate) struct VllmContextPolicy {
     pub(crate) context_width: usize,
@@ -7,10 +7,7 @@ pub(crate) struct VllmContextPolicy {
 
 impl VllmContextPolicy {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
-        if self.context_width == 0 {
-            return Err(ConfigError::InvalidContextWidth);
-        }
-        Ok(())
+        ConfigParameter::ContextWidth.validate_positive(self.context_width)
     }
 
     pub(crate) fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<i64> {
@@ -103,6 +100,11 @@ mod tests {
             context_width: 0,
             deduplicate_contexts: true,
         };
-        assert_eq!(vllm.validate(), Err(ConfigError::InvalidContextWidth));
+        assert_eq!(
+            vllm.validate(),
+            Err(ConfigError::Zero {
+                parameter: ConfigParameter::ContextWidth
+            })
+        );
     }
 }

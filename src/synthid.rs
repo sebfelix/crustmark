@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use sha2::{Digest, Sha256};
 
-use crate::ConfigError;
+use crate::{ConfigError, ConfigParameter};
 
 const HASH_MULTIPLIER: i64 = 6364136223846793005;
 const HASH_INCREMENT: i64 = 1;
@@ -12,9 +12,7 @@ const G_VALUE_SHIFT: u32 = 30;
 
 // re-implementation of https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/sampling/watermarking/synthid/algorithm.py#L46
 pub(crate) fn compute_hash_iv(keys: &[i64]) -> Result<i64, ConfigError> {
-    if !(1..=64).contains(&keys.len()) {
-        return Err(ConfigError::InvalidNumberOfSynthIdKeys);
-    }
+    ConfigParameter::NumKeys.validate_range(keys.len(), 1, 64)?;
     let mut seen = HashSet::with_capacity(keys.len());
     if keys.iter().any(|key| !seen.insert(key)) {
         return Err(ConfigError::DuplicateSynthIdKeys);
@@ -88,13 +86,8 @@ pub(crate) struct SglangSynthIdContextPolicy {
 
 impl SglangSynthIdContextPolicy {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
-        if !(2..=17).contains(&self.ngram_len) {
-            return Err(ConfigError::InvalidSynthIdNgramLen);
-        }
-        if !(1..=2048).contains(&self.context_history_size) {
-            return Err(ConfigError::InvalidSynthIdContextHistorySize);
-        }
-        Ok(())
+        ConfigParameter::NgramLen.validate_range(self.ngram_len, 2, 17)?;
+        ConfigParameter::ContextHistorySize.validate_range(self.context_history_size, 1, 2048)
     }
 
     pub(crate) fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<u32> {

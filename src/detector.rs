@@ -7,6 +7,7 @@ use crate::key_derivation::{
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
 use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
+use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError, prf::vllm::philox_word};
 use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
 
@@ -28,47 +29,6 @@ pub struct Detection {
     pub p_value: f64,
     /// Whether `p_value` is at or below the configured threshold.
     pub is_watermarked: bool,
-}
-
-/// Invalid detector settings.
-#[non_exhaustive]
-#[derive(Debug, PartialEq, thiserror::Error)]
-pub enum ConfigError {
-    // GENERAL ERRORS
-    /// Threshold was outside the open interval (0, 1).
-    #[error("Threshold must be strictly in (0,1).")]
-    InvalidThreshold,
-
-    // GUMBEL ERRORS
-    /// Context width was zero.
-    #[error("Context width must not be 0.")]
-    InvalidContextWidth,
-    /// `alpha` was NaN or outside `0.0..=1.0`.
-    #[error("Alpha must be in [0,1].")]
-    InvalidAlpha,
-    /// Context window was 0 or greater than 64.
-    #[error("Context window must be between 1 and 64.")]
-    InvalidContextWindow,
-    /// Max contexts was 0 or greater than 4096.
-    #[error("Max contexts must be between 1 and 4096.")]
-    InvalidMaxContexts,
-    /// Mixing probability was not strictly in the interval (0,1).
-    #[error("Mixing probability must be strictly between 0 and 1.")]
-    InvalidMixingProbability,
-
-    // SYNTH-ID ERRORS
-    /// Number of keys was 0 or greater than 64.
-    #[error("Number of SynthID keys must be between 1 and 64.")]
-    InvalidNumberOfSynthIdKeys,
-    /// Keys contained duplicates.
-    #[error("SynthID key list must not contain duplicates.")]
-    DuplicateSynthIdKeys,
-    /// n-gram length was less than 2 or greater than 17.
-    #[error("N-gram length must be between 2 and 17.")]
-    InvalidSynthIdNgramLen,
-    /// Context history size was 0 or greater than 2048.
-    #[error("Context history size must be between 1 and 2048.")]
-    InvalidSynthIdContextHistorySize,
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -128,9 +88,7 @@ impl DetectorKind {
             }
             Self::Vllm(VllmDetectorKind::DualKeyGumbel { alpha, context, .. }) => {
                 context.validate()?;
-                if !(0.0..=1.0).contains(alpha) {
-                    return Err(ConfigError::InvalidAlpha);
-                }
+                ConfigParameter::Alpha.validate_probability(*alpha)?;
             }
             // SGLang algorithms
             Self::Sglang(SglangDetectorKind::Gumbel { context, .. }) => {
@@ -142,9 +100,8 @@ impl DetectorKind {
                 ..
             }) => {
                 context.validate()?;
-                if !(0.0 < *mixing_probability && *mixing_probability < 1.0) {
-                    return Err(ConfigError::InvalidMixingProbability);
-                }
+                ConfigParameter::MixingProbability
+                    .validate_open_probability(*mixing_probability)?;
             }
             Self::Sglang(SglangDetectorKind::SynthId { context, .. }) => context.validate()?,
         }
@@ -215,9 +172,7 @@ impl WatermarkDetector {
     fn new(kind: DetectorKind, threshold: f64) -> Result<Self, ConfigError> {
         kind.validate()?;
 
-        if threshold <= 0.0 || threshold >= 1.0 || threshold.is_nan() {
-            return Err(ConfigError::InvalidThreshold);
-        }
+        ConfigParameter::Threshold.validate_open_probability(threshold)?;
 
         Ok(Self { kind, threshold })
     }
@@ -481,18 +436,29 @@ mod tests {
 
     #[test]
     fn synthid_rejects_invalid_settings() {
-        use ConfigError::{
-            DuplicateSynthIdKeys, InvalidNumberOfSynthIdKeys, InvalidSynthIdContextHistorySize,
-            InvalidSynthIdNgramLen,
+        let key_count = ConfigError::OutOfRange {
+            parameter: ConfigParameter::NumKeys,
+            min: 1,
+            max: 64,
+        };
+        let ngram = ConfigError::OutOfRange {
+            parameter: ConfigParameter::NgramLen,
+            min: 2,
+            max: 17,
+        };
+        let history = ConfigError::OutOfRange {
+            parameter: ConfigParameter::ContextHistorySize,
+            min: 1,
+            max: 2048,
         };
         for (keys, ngram_len, context_history_size, expected) in [
-            (vec![], 5, 1024, InvalidNumberOfSynthIdKeys),
-            ((0..65).collect(), 5, 1024, InvalidNumberOfSynthIdKeys),
-            (vec![-1, 0, -1], 5, 1024, DuplicateSynthIdKeys),
-            (vec![1], 1, 1024, InvalidSynthIdNgramLen),
-            (vec![1], 18, 1024, InvalidSynthIdNgramLen),
-            (vec![1], 5, 0, InvalidSynthIdContextHistorySize),
-            (vec![1], 5, 2049, InvalidSynthIdContextHistorySize),
+            (vec![], 5, 1024, key_count),
+            ((0..65).collect(), 5, 1024, key_count),
+            (vec![-1, 0, -1], 5, 1024, ConfigError::DuplicateSynthIdKeys),
+            (vec![1], 1, 1024, ngram),
+            (vec![1], 18, 1024, ngram),
+            (vec![1], 5, 0, history),
+            (vec![1], 5, 2049, history),
         ] {
             let profile = Profile::Sglang(SglangProfile {
                 release: SglangRelease::V1_0_1,
@@ -540,7 +506,9 @@ mod tests {
             assert!(
                 matches!(
                     sglang_dual_detector(p),
-                    Err(BuildError::Config(ConfigError::InvalidMixingProbability))
+                    Err(BuildError::Config(ConfigError::InvalidOpenProbability {
+                        parameter: ConfigParameter::MixingProbability
+                    }))
                 ),
                 "p={p}"
             );
@@ -635,7 +603,9 @@ mod tests {
                     WatermarkDetector::from_profile(&Profile::Vllm(dual_key_profile(
                         alpha, 2, true
                     ))),
-                    Err(BuildError::Config(ConfigError::InvalidAlpha))
+                    Err(BuildError::Config(ConfigError::InvalidProbability {
+                        parameter: ConfigParameter::Alpha
+                    }))
                 ),
                 "alpha={alpha}"
             );
@@ -663,24 +633,22 @@ mod tests {
     fn test_invalid_context_width() {
         assert!(matches!(
             create_gumbel_detector(true, 0.01, 0),
-            Err(ConfigError::InvalidContextWidth)
+            Err(ConfigError::Zero {
+                parameter: ConfigParameter::ContextWidth
+            })
         ));
     }
 
     #[test]
     fn test_invalid_threshold() {
-        assert!(matches!(
-            create_gumbel_detector(true, 0.0, 2),
-            Err(ConfigError::InvalidThreshold)
-        ));
-        assert!(matches!(
-            create_gumbel_detector(true, 1.0, 2),
-            Err(ConfigError::InvalidThreshold)
-        ));
-        assert!(matches!(
-            create_gumbel_detector(true, f64::NAN, 2),
-            Err(ConfigError::InvalidThreshold)
-        ));
+        for threshold in [0.0, 1.0, f64::NAN] {
+            assert!(matches!(
+                create_gumbel_detector(true, threshold, 2),
+                Err(ConfigError::InvalidOpenProbability {
+                    parameter: ConfigParameter::Threshold
+                })
+            ));
+        }
     }
 
     #[test]

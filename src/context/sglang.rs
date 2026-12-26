@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::ConfigError;
+use crate::{ConfigError, ConfigParameter};
 
 pub(crate) struct SglangGumbelContextPolicy {
     pub(crate) context_window: usize,
@@ -9,13 +9,8 @@ pub(crate) struct SglangGumbelContextPolicy {
 
 impl SglangGumbelContextPolicy {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
-        if !(1..=64).contains(&self.context_window) {
-            return Err(ConfigError::InvalidContextWindow);
-        }
-        if !(1..=4096).contains(&self.max_contexts) {
-            return Err(ConfigError::InvalidMaxContexts);
-        }
-        Ok(())
+        ConfigParameter::ContextWindow.validate_range(self.context_window, 1, 64)?;
+        ConfigParameter::MaxContexts.validate_range(self.max_contexts, 1, 4096)
     }
 
     pub(crate) fn prepare_inputs<'a>(
@@ -166,10 +161,24 @@ mod tests {
         assert_eq!(check(1, 1), Ok(()));
         assert_eq!(check(64, 4096), Ok(()));
         for width in [0, 65] {
-            assert_eq!(check(width, 1), Err(ConfigError::InvalidContextWindow));
+            assert_eq!(
+                check(width, 1),
+                Err(ConfigError::OutOfRange {
+                    parameter: ConfigParameter::ContextWindow,
+                    min: 1,
+                    max: 64
+                })
+            );
         }
         for limit in [0, 4097] {
-            assert_eq!(check(1, limit), Err(ConfigError::InvalidMaxContexts));
+            assert_eq!(
+                check(1, limit),
+                Err(ConfigError::OutOfRange {
+                    parameter: ConfigParameter::MaxContexts,
+                    min: 1,
+                    max: 4096
+                })
+            );
         }
     }
 }
