@@ -44,7 +44,7 @@ impl SglangRelease {
 /// assert_eq!(algorithm.to_string(), "gumbel");
 /// ```
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, strum::Display)]
+#[derive(Clone, PartialEq, strum::Display)]
 pub enum SglangAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
@@ -91,6 +91,53 @@ pub enum SglangAlgorithm {
         /// SGLang defaults to `false`.
         skip_first_ngram_calls: bool,
     },
+}
+
+// Keep watermark keys out of logs, including pretty-printed diagnostics.
+impl std::fmt::Debug for SglangAlgorithm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Gumbel {
+                prf,
+                context_window,
+                max_contexts,
+                ..
+            } => f
+                .debug_struct("Gumbel")
+                .field("prf", prf)
+                .field("key", &"[REDACTED]")
+                .field("context_window", context_window)
+                .field("max_contexts", max_contexts)
+                .finish(),
+            Self::DualKeyGumbel {
+                prf,
+                mixing_probability,
+                context_window,
+                max_contexts,
+                ..
+            } => f
+                .debug_struct("DualKeyGumbel")
+                .field("prf", prf)
+                .field("key_a", &"[REDACTED]")
+                .field("key_b", &"[REDACTED]")
+                .field("mixing_probability", mixing_probability)
+                .field("context_window", context_window)
+                .field("max_contexts", max_contexts)
+                .finish(),
+            Self::SynthId {
+                ngram_len,
+                context_history_size,
+                skip_first_ngram_calls,
+                ..
+            } => f
+                .debug_struct("SynthId")
+                .field("keys", &"[REDACTED]")
+                .field("ngram_len", ngram_len)
+                .field("context_history_size", context_history_size)
+                .field("skip_first_ngram_calls", skip_first_ngram_calls)
+                .finish(),
+        }
+    }
 }
 
 /// SGLang PRFs supported by the registry.
@@ -167,7 +214,7 @@ mod tests {
     use super::{SglangAlgorithm, SglangPrf};
 
     #[test]
-    fn display_only_includes_algorithm_name() {
+    fn formatting_redacts_keys() {
         let gumbel = SglangAlgorithm::Gumbel {
             prf: SglangPrf::MurmurHash3,
             key: 42,
@@ -184,5 +231,17 @@ mod tests {
         };
         assert_eq!(gumbel.to_string(), "gumbel");
         assert_eq!(dual.to_string(), "dual_key_gumbel");
+        let synthid = SglangAlgorithm::SynthId {
+            keys: vec![-42, 43],
+            ngram_len: 5,
+            context_history_size: 1024,
+            skip_first_ngram_calls: false,
+        };
+        for algorithm in [gumbel, dual, synthid] {
+            for debug in [format!("{algorithm:?}"), format!("{algorithm:#?}")] {
+                assert!(debug.contains("[REDACTED]"));
+                assert!(!debug.contains("42") && !debug.contains("43"));
+            }
+        }
     }
 }

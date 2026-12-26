@@ -56,7 +56,7 @@ impl VllmRelease {
 /// assert_eq!(algorithm.to_string(), "dual_key_gumbel");
 /// ```
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, strum::Display)]
+#[derive(Clone, PartialEq, strum::Display)]
 pub enum VllmAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
@@ -87,6 +87,40 @@ pub enum VllmAlgorithm {
         /// Whether to score each distinct context only once.
         deduplicate_contexts: bool,
     },
+}
+
+// Keep watermark keys out of logs, including pretty-printed diagnostics.
+impl std::fmt::Debug for VllmAlgorithm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Gumbel {
+                prf,
+                context_width,
+                deduplicate_contexts,
+                ..
+            } => f
+                .debug_struct("Gumbel")
+                .field("prf", prf)
+                .field("key", &"[REDACTED]")
+                .field("context_width", context_width)
+                .field("deduplicate_contexts", deduplicate_contexts)
+                .finish(),
+            Self::DualKeyGumbel {
+                prf,
+                alpha,
+                context_width,
+                deduplicate_contexts,
+                ..
+            } => f
+                .debug_struct("DualKeyGumbel")
+                .field("prf", prf)
+                .field("key", &"[REDACTED]")
+                .field("alpha", alpha)
+                .field("context_width", context_width)
+                .field("deduplicate_contexts", deduplicate_contexts)
+                .finish(),
+        }
+    }
 }
 
 /// vLLM PRFs supported by the registry.
@@ -149,7 +183,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn display_only_includes_algorithm_name() {
+    fn formatting_redacts_keys() {
         let gumbel = VllmAlgorithm::Gumbel {
             prf: VllmPrf::Philox,
             key: 42,
@@ -165,6 +199,12 @@ mod tests {
         };
         assert_eq!(gumbel.to_string(), "gumbel");
         assert_eq!(dual.to_string(), "dual_key_gumbel");
+        for algorithm in [gumbel, dual] {
+            for debug in [format!("{algorithm:?}"), format!("{algorithm:#?}")] {
+                assert!(debug.contains("[REDACTED]"));
+                assert!(!debug.contains("42") && !debug.contains("43"));
+            }
+        }
     }
 
     #[test]
