@@ -2,7 +2,7 @@
 
 These fixtures use SGLang 1.0.1 and the same Qwen3-0.6B revision, library essay
 prompt and chat template settings as the [vLLM fixtures](../vllm/README.md).
-The [generator](../../reference_generators/sglang/generate_text.py) sends the
+The [generator](../../../reference_generators/sglang/generate_text.py) sends the
 rendered prompt IDs to a local SGLang engine. Each run generates a marked
 completion followed by an unmarked completion, then scores the marked text
 again with different keys. All keys in these fixtures are public test values.

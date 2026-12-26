@@ -7,7 +7,7 @@ use crustmark::{
 };
 
 const QWEN_FIXTURE: &str =
-    include_str!("../tests/text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json");
+    include_str!("../tests/fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json");
 
 fn qwen_token_ids() -> Vec<u32> {
     let fixture: serde_json::Value = serde_json::from_str(QWEN_FIXTURE).unwrap();

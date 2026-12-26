@@ -32,7 +32,7 @@ Disable default features when selecting `text` alone because Cargo features are 
 ## Detect a watermark in vLLM token IDs
 
 Use the generated tokens and the watermark settings from the deployment.
-This example reproduces the [vLLM 0.35.0 dual-key reference](tests/fixtures/vllm/0.35.0/dual_key_gumbel.json) for `basic_alpha_0.1`.
+This example reproduces the [vLLM 0.35.0 dual-key reference](tests/fixtures/tokens/vllm/0.35.0/dual_key_gumbel.json) for `basic_alpha_0.1`.
 
 ```rust
 use crustmark::{
@@ -71,7 +71,7 @@ Pass the completion first and the original prompt separately. Even a short promp
 SGLang score the first completion token. Without a prompt, the first `context_window`
 tokens provide context only. Both vLLM algorithms ignore prompt IDs.
 
-This example reproduces the [SGLang 1.0.1 reference](tests/fixtures/sglang/1.0.1/gumbel.json)
+This example reproduces the [SGLang 1.0.1 reference](tests/fixtures/tokens/sglang/1.0.1/gumbel.json)
 for `short_prompt` and compares it with the same completion without a prompt.
 
 ```rust
@@ -105,7 +105,7 @@ For each distinct context, SGLang selects one key. The probability of choosing
 key A is controlled by `mixing_probability`, which must be strictly between 0 and 1.
 
 This example reproduces the combined result for
-[`short_prompt` with two keys](tests/fixtures/sglang/1.0.1/dual_key_gumbel.json).
+[`short_prompt` with two keys](tests/fixtures/tokens/sglang/1.0.1/dual_key_gumbel.json).
 
 ```rust
 use crustmark::{
@@ -137,7 +137,7 @@ assert!((result.p_value - 0.012278659659362416).abs() < 1e-12);
 Pass only generated token IDs. SynthID starts with a zero-filled context and
 ignores the prompt. Match the deployment's key order, n-gram length, history
 size and initial skip setting. The keys below are public test values from the
-[synthetic reference cases](tests/fixtures/sglang/1.0.1/synthid.json).
+[synthetic reference cases](tests/fixtures/tokens/sglang/1.0.1/synthid.json).
 
 ```rust
 use crustmark::{Profile, SglangAlgorithm, SglangProfile, SglangRelease, WatermarkDetector};
@@ -191,7 +191,7 @@ Open `target/criterion/report/index.html` to explore the results.
 | --- | --- | --- |
 | `unique` | 100, 1,000, 4,096 | Consecutive IDs starting at zero |
 | `repeated` | 100, 1,000, 4,096 | IDs 0 through 15 repeated cyclically to exercise context deduplication |
-| `qwen` | 400 | The unmarked essay from the [Qwen3-0.6B fixture](tests/text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json) |
+| `qwen` | 400 | The unmarked essay from the [Qwen3-0.6B fixture](tests/fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json) |
 
 Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0 and
 SGLang 1.0.1, plus SGLang SynthID with eight keys. Criterion times one `WatermarkDetector::detect` call without a

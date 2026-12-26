@@ -31,8 +31,9 @@ fn check_fixtures(algorithm: &str, count: usize) {
         SglangRelease::V1_0_0,
         SglangRelease::V1_0_1,
     ] {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("tests/fixtures/sglang/{release}/{algorithm}.json"));
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "tests/fixtures/tokens/sglang/{release}/{algorithm}.json"
+        ));
         let fixture: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!(fixture["engine"], "sglang");
         assert_eq!(fixture["version"], release.to_string());
@@ -131,7 +132,7 @@ fn prompt_alone_does_not_contribute_scores() {
 #[test]
 fn synthid_scores_distinct_eligible_ngrams_using_sglang_bits() {
     let fixture: Value =
-        serde_json::from_str(include_str!("fixtures/sglang/1.0.1/synthid.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/tokens/sglang/1.0.1/synthid.json")).unwrap();
     let release = SglangRelease::V1_0_1;
     assert_eq!(fixture["engine"], "sglang");
     assert_eq!(fixture["version"], release.to_string());

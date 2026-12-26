@@ -1,4 +1,4 @@
-Each fixture records the vLLM release and commit used for its reference values. See the [compatibility matrix](../../../docs/compatibility.md) for all verified releases.
+Each fixture records the vLLM release and commit used for its reference values. See the [compatibility matrix](../../../../docs/compatibility.md) for all verified releases.
 
 For example, the `basic` case can be reproduced with vLLM [`v0.35.0`](https://github.com/vllm-project/vllm/releases/tag/v0.35.0) (commit `4cc0dd4cb95e7cbe783e2532778520cfda95b914`), Python `3.12.14`, and PyTorch `2.13.0+cpu`:
 
@@ -36,10 +36,10 @@ code was loaded, without the GPU serving stack. To regenerate with an
 installed matching vLLM release, run from the repository root, for example:
 
 ```bash
-python tests/reference_generators/vllm/generate_dual_key.py tests/fixtures/vllm/0.35.0/gumbel.json
+python tests/reference_generators/vllm/generate_dual_key.py tests/fixtures/tokens/vllm/0.35.0/gumbel.json
 ```
 
 The generator checks the original Gumbel results before writing the sibling
 `dual_key_gumbel.json`. The Rust integration tests check alpha coverage and compare
 each detection with the recorded outputs using the tolerances in the
-[compatibility matrix](../../../docs/compatibility.md).
+[compatibility matrix](../../../../docs/compatibility.md).

@@ -122,10 +122,10 @@ fn vllm_text_scoring_ignores_prompt() {
 }
 
 const GUMBEL_GENERATED: &str =
-    include_str!("text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json");
+    include_str!("fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json");
 
 const DUAL_KEY_GENERATED: &str =
-    include_str!("text_fixtures/vllm/0.35.0/dual_key_gumbel_qwen3_0_6b_generated.json");
+    include_str!("fixtures/text/vllm/0.35.0/dual_key_gumbel_qwen3_0_6b_generated.json");
 
 fn reference_profile(fixture: &serde_json::Value, input: &serde_json::Value) -> VllmProfile {
     assert_eq!(input["prf"], "philox");
@@ -306,7 +306,7 @@ fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
 #[ignore = "downloads a pinned tokenizer from the Hugging Face Hub"]
 fn pinned_qwen_text_matches_vllm_0_35_0() {
     let fixtures: [serde_json::Value; 3] = [
-        include_str!("text_fixtures/vllm/0.35.0/gumbel_qwen3_0_6b.json"),
+        include_str!("fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b.json"),
         GUMBEL_GENERATED,
         DUAL_KEY_GENERATED,
     ]
@@ -370,15 +370,15 @@ mod sglang_generated {
     const FIXTURES: [(&str, &str); 3] = [
         (
             "gumbel",
-            include_str!("text_fixtures/sglang/1.0.1/gumbel_qwen3_0_6b_generated.json"),
+            include_str!("fixtures/text/sglang/1.0.1/gumbel_qwen3_0_6b_generated.json"),
         ),
         (
             "dual_key_gumbel",
-            include_str!("text_fixtures/sglang/1.0.1/dual_key_gumbel_qwen3_0_6b_generated.json"),
+            include_str!("fixtures/text/sglang/1.0.1/dual_key_gumbel_qwen3_0_6b_generated.json"),
         ),
         (
             "synthid",
-            include_str!("text_fixtures/sglang/1.0.1/synthid_qwen3_0_6b_generated.json"),
+            include_str!("fixtures/text/sglang/1.0.1/synthid_qwen3_0_6b_generated.json"),
         ),
     ];
     const MODEL: &str = "Qwen/Qwen3-0.6B";

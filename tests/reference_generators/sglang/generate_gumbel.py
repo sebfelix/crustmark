@@ -16,7 +16,7 @@ PINS = {
     "1.0.0": "168f85b3a1d85935da845cef2dd7fdd777329db1",
     "1.0.1": "48602b700b00aab999a28a1925c8012bec4c604a"
 }
-DEFAULT_OUTPUT = Path(__file__).resolve().parents[2] / "fixtures" / "sglang"
+DEFAULT_OUTPUT = Path(__file__).resolve().parents[2] / "fixtures" / "tokens" / "sglang"
 BASE = "python/sglang/srt/sampling/watermarking"
 
 

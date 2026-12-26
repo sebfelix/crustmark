@@ -214,9 +214,10 @@ mod tests {
     }
 
     fn references() -> Vec<serde_json::Value> {
-        let fixture: serde_json::Value =
-            serde_json::from_str(include_str!("../tests/fixtures/sglang/1.0.1/synthid.json"))
-                .unwrap();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/tokens/sglang/1.0.1/synthid.json"
+        ))
+        .unwrap();
         let cases = fixture["references"].as_array().unwrap();
         assert!(!cases.is_empty());
         cases.clone()

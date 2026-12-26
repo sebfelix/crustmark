@@ -37,7 +37,7 @@ impl ExpectedFixture {
 
     fn path(&self) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/vllm")
+            .join("tests/fixtures/tokens/vllm")
             .join(self.release.to_string())
             .join(format!("{}.json", self.algorithm))
     }
@@ -241,7 +241,7 @@ fn test_all_fixtures() {
 
 #[test]
 fn test_vllm_fixture_inventory() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vllm");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tokens/vllm");
     let mut expected: Vec<_> = VLLM_FIXTURES.iter().map(ExpectedFixture::path).collect();
     expected.sort();
     assert_eq!(json_paths(&root).unwrap(), expected);

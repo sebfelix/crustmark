@@ -11,7 +11,7 @@ import torch
 
 VERSION = "1.0.1"
 COMMIT = "48602b700b00aab999a28a1925c8012bec4c604a"
-OUTPUT = Path(__file__).resolve().parents[2] / "fixtures" / "sglang"
+OUTPUT = Path(__file__).resolve().parents[2] / "fixtures" / "tokens" / "sglang"
 BASE = "sglang/srt/sampling/watermarking/synthid"
 
 

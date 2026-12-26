@@ -586,7 +586,7 @@ mod tests {
 
     #[test]
     fn dual_key_matches_vllm_basic_across_alpha_values() {
-        // basic_alpha_* in tests/fixtures/vllm/0.35.0/dual_key_gumbel.json
+        // basic_alpha_* in tests/fixtures/tokens/vllm/0.35.0/dual_key_gumbel.json
         for (alpha, score, p_value) in [
             (0.0, 4.789051663244175, 0.47825347906764226),
             (0.1, 4.675252649246964, 0.5110813219010863),
