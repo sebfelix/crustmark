@@ -1,3 +1,4 @@
 pub(crate) mod murmur3;
 mod philox;
+mod tensorrt_llm;
 pub(crate) mod vllm;
