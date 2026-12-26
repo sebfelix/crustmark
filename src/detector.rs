@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
 use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
 use crate::context::{SglangGumbelContextPolicy, VllmContextPolicy};
@@ -148,16 +146,7 @@ impl DetectorKind {
                     return Err(ConfigError::InvalidMixingProbability);
                 }
             }
-            Self::Sglang(SglangDetectorKind::SynthId { keys, context, .. }) => {
-                context.validate()?;
-                if !(1..=64).contains(&keys.len()) {
-                    return Err(ConfigError::InvalidNumberOfSynthIdKeys);
-                }
-                let mut seen = HashSet::new();
-                if keys.iter().any(|key| !seen.insert(key)) {
-                    return Err(ConfigError::DuplicateSynthIdKeys);
-                }
-            }
+            Self::Sglang(SglangDetectorKind::SynthId { context, .. }) => context.validate()?,
         }
         Ok(())
     }
@@ -338,15 +327,18 @@ impl WatermarkDetector {
                     context_history_size,
                     skip_first_ngram_calls,
                 },
-            ) => SglangDetectorKind::SynthId {
-                keys: keys.clone(),
-                hash_iv: compute_hash_iv(keys),
-                context: SglangSynthIdContextPolicy {
-                    ngram_len: *ngram_len,
-                    context_history_size: *context_history_size,
-                    skip_first_ngram_calls: *skip_first_ngram_calls,
-                },
-            },
+            ) => {
+                let hash_iv = compute_hash_iv(keys)?;
+                SglangDetectorKind::SynthId {
+                    hash_iv,
+                    keys: keys.clone(),
+                    context: SglangSynthIdContextPolicy {
+                        ngram_len: *ngram_len,
+                        context_history_size: *context_history_size,
+                        skip_first_ngram_calls: *skip_first_ngram_calls,
+                    },
+                }
+            }
             _ => return Err(ResolveError::UnsupportedProfile.into()),
         };
 

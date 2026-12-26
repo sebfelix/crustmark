@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use sha2::{Digest, Sha256};
 
 use crate::ConfigError;
@@ -9,15 +11,23 @@ const HASH_SHIFT: u32 = 5;
 const G_VALUE_SHIFT: u32 = 30;
 
 // re-implementation of https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/sampling/watermarking/synthid/algorithm.py#L46
-pub(crate) fn compute_hash_iv(keys: &[i64]) -> i64 {
+pub(crate) fn compute_hash_iv(keys: &[i64]) -> Result<i64, ConfigError> {
+    if !(1..=64).contains(&keys.len()) {
+        return Err(ConfigError::InvalidNumberOfSynthIdKeys);
+    }
+    let mut seen = HashSet::with_capacity(keys.len());
+    if keys.iter().any(|key| !seen.insert(key)) {
+        return Err(ConfigError::DuplicateSynthIdKeys);
+    }
+
     let mut hasher = Sha256::new();
     for key in keys {
         hasher.update(key.to_le_bytes());
     }
     let digest = hasher.finalize();
-    digest.iter().fold(0_u128, |acc, &byte| {
+    Ok(digest.iter().fold(0_u128, |acc, &byte| {
         (acc * 256 + u128::from(byte)) % (i64::MAX as u128)
-    }) as i64
+    }) as i64)
 }
 
 fn accumulate_hash(current_hash: i64, data: i64) -> i64 {
@@ -167,7 +177,7 @@ mod tests {
         for case in references() {
             let keys: Vec<i64> = serde_json::from_value(case["in"]["keys"].clone()).unwrap();
             assert_eq!(
-                compute_hash_iv(&keys),
+                compute_hash_iv(&keys).unwrap(),
                 case["out"]["hash_iv"].as_i64().unwrap(),
                 "{}",
                 case["name"]
