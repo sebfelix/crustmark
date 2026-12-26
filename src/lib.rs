@@ -138,6 +138,36 @@
 //! assert!((result.p_value - 2510.0 / 4096.0).abs() < 1e-12);
 //! assert!(!result.is_watermarked);
 //! ```
+//!
+//! # TensorRT-LLM dual-key Gumbel
+//!
+//! The detector derives the secondary key. Use [`TensorRtLlmAlgorithm::Gumbel`]
+//! with the same fields for single-key detection.
+//!
+//! ```rust
+//! use crustmark::{
+//!     Profile, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
+//!     TensorRtLlmProfile, TensorRtLlmRelease, WatermarkDetector,
+//! };
+//!
+//! let profile = Profile::TensorRtLlm(TensorRtLlmProfile {
+//!     release: TensorRtLlmRelease::V1_4_0Rc7,
+//!     algorithm: TensorRtLlmAlgorithm::GumbelDualKey {
+//!         prf: TensorRtLlmPrf::Philox,
+//!         key: 42,
+//!         context_width: 2,
+//!         deduplicate_contexts: TensorRtLlmDeduplication::SingleTurn,
+//!         deduplicate_contexts_max_history: Some(8192),
+//!     },
+//!     threshold: 0.01,
+//! });
+//! let detector = WatermarkDetector::from_profile(&profile).unwrap();
+//! let ids = [7, 11, 13, 7, 11, 17];
+//! let result = detector.detect(&ids);
+//! assert_eq!(result.num_scored_tokens, 3);
+//! assert!((result.p_value - 0.5738796435271054).abs() < 1e-12);
+//! assert_eq!(detector.detect_with_prompt(&ids, &[]).num_scored_tokens, 5);
+//! ```
 
 #![warn(missing_docs)]
 
@@ -161,8 +191,9 @@ pub use text::{TextBuildError, TokenizerSpec};
 
 pub use profiles::{
     Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
-    SglangSchemeId, TensorRtLlmDeduplication, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease,
-    VllmSchemeId, resolve,
+    SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
+    TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, VllmAlgorithm, VllmPrf,
+    VllmProfile, VllmRelease, VllmSchemeId, resolve,
 };
 
 pub use config::{ConfigError, ConfigParameter};

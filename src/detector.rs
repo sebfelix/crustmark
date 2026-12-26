@@ -1,3 +1,5 @@
+mod tensorrt_llm;
+
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
 use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
 use crate::context::{SglangGumbelContextPolicy, VllmContextPolicy};
@@ -10,6 +12,7 @@ use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
 use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError, prf::vllm::philox_word};
 use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
+use tensorrt_llm::TensorRtLlmDetector;
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -18,16 +21,20 @@ pub struct Detection {
     /// Sum of the per-token scores. SynthID counts the ones across all
     /// keys at scored positions. vLLM dual-key Gumbel-max weights each
     /// token's two scores by `1 - alpha` and `alpha` before summing.
+    /// TensorRT-LLM dual-key Gumbel returns the primary sum or the mean
+    /// of both sums, according to which test gives the smaller p-value.
     pub score: f64,
     /// Upper-tail probability of this score under the unwatermarked model.
     /// For dual-key Gumbel with unequal, nonzero weights, vLLM approximates
     /// the score distribution with a Gamma distribution of the same mean
     /// and variance. Crustmark uses the same approximation.
+    /// TensorRT-LLM dual-key Gumbel applies a Bonferroni correction for two tests.
     /// For SynthID, Crustmark uses a one-sided binomial test assuming
     /// independent fair bits. Only the first eligible occurrence of each
     /// n-gram contributes to the score and trial count.
     pub p_value: f64,
-    /// Whether `p_value` is at or below the configured threshold.
+    /// TensorRT-LLM requires a p-value strictly below the threshold.
+    /// vLLM and SGLang also accept equality.
     pub is_watermarked: bool,
 }
 
@@ -46,6 +53,7 @@ pub enum BuildError {
 enum DetectorKind {
     Vllm(VllmDetectorKind),
     Sglang(SglangDetectorKind),
+    TensorRtLlm(TensorRtLlmDetector),
 }
 
 enum VllmDetectorKind {
@@ -82,6 +90,9 @@ enum SglangDetectorKind {
 impl DetectorKind {
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
+            // TensorRT-LLM algorithms
+            Self::TensorRtLlm(detector) => detector.context.validate()?,
+
             // vLLM algorithms
             Self::Vllm(VllmDetectorKind::Gumbel { context, .. }) => {
                 context.validate()?;
@@ -121,32 +132,21 @@ impl DetectorKind {
         let uniform = (f64::from(hash) + 0.5) / 2_f64.powi(32);
         -(-uniform).ln_1p()
     }
+}
 
-    fn p_value(&self, score: f64, num_scored_tokens: usize) -> f64 {
-        match self {
-            // vLLM Gumbel & SGLang (dual-key) Gumbel
-            Self::Vllm(VllmDetectorKind::Gumbel { .. })
-            | Self::Sglang(SglangDetectorKind::Gumbel { .. })
-            | Self::Sglang(SglangDetectorKind::DualKeyGumbel { .. }) => {
-                gamma_survival_integer_shape(score, num_scored_tokens)
-            }
-            // vLLM dual-key Gumbel
-            Self::Vllm(VllmDetectorKind::DualKeyGumbel { alpha, .. }) => {
-                let variance = (1.0 - alpha).powi(2) + alpha.powi(2);
-                let scaled_score = score / variance;
-                let shape = num_scored_tokens as f64 / variance;
-                if matches!(*alpha, 0.0 | 0.5 | 1.0) {
-                    gamma_survival_integer_shape(scaled_score, shape.round() as usize)
-                } else {
-                    gamma_survival(scaled_score, shape)
-                }
-            }
-            // SGLang SynthID
-            Self::Sglang(SglangDetectorKind::SynthId { keys, .. }) => {
-                binomial_survival(score as usize, num_scored_tokens * keys.len())
-            }
-        }
+fn vllm_dual_key_p_value(alpha: f64, score: f64, num_scored_tokens: usize) -> f64 {
+    let variance = (1.0 - alpha).powi(2) + alpha.powi(2);
+    let scaled_score = score / variance;
+    let shape = num_scored_tokens as f64 / variance;
+    if matches!(alpha, 0.0 | 0.5 | 1.0) {
+        gamma_survival_integer_shape(scaled_score, shape.round() as usize)
+    } else {
+        gamma_survival(scaled_score, shape)
     }
+}
+
+fn gumbel_result((count, score): (usize, f64)) -> (usize, f64, f64) {
+    (count, score, gamma_survival_integer_shape(score, count))
 }
 
 fn accumulate_scores<C, T, F>(
@@ -189,8 +189,14 @@ impl WatermarkDetector {
     /// and `context_history_size` in `1..=2048`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
+    /// TensorRT-LLM requires `context_width` in `1..=64` and a positive or unlimited history.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
+            Profile::TensorRtLlm(profile) => Self::new(
+                DetectorKind::TensorRtLlm(TensorRtLlmDetector::from_profile(profile)),
+                profile.threshold,
+            )
+            .map_err(BuildError::Config),
             Profile::Vllm(profile) => Self::from_vllm_profile(profile),
             Profile::Sglang(profile) => Self::from_sglang_profile(profile),
         }
@@ -301,16 +307,17 @@ impl WatermarkDetector {
         Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
-    fn collect_scores(&self, token_ids: &[u32], prompt_token_ids: &[u32]) -> (usize, f64) {
+    fn evaluate(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> (usize, f64, f64) {
         match &self.kind {
+            DetectorKind::TensorRtLlm(detector) => detector.evaluate(token_ids, prompt_token_ids),
             // vLLM
             DetectorKind::Vllm(VllmDetectorKind::Gumbel { key, context }) => {
                 let tokens = context.prepare_inputs(token_ids);
                 let windows = context.windows(&tokens);
 
-                accumulate_scores(windows, |context, token| {
+                gumbel_result(accumulate_scores(windows, |context, token| {
                     DetectorKind::vllm_gumbel_score(*key, context, token as u32)
-                })
+                }))
             }
             DetectorKind::Vllm(VllmDetectorKind::DualKeyGumbel {
                 key_a,
@@ -321,22 +328,24 @@ impl WatermarkDetector {
                 let tokens = context.prepare_inputs(token_ids);
                 let windows = context.windows(&tokens);
 
-                accumulate_scores(windows, |context, token| {
+                let (count, score) = accumulate_scores(windows, |context, token| {
                     let s_a = DetectorKind::vllm_gumbel_score(*key_a, context, token as u32);
                     let s_b = DetectorKind::vllm_gumbel_score(*key_b, context, token as u32);
                     (1.0 - alpha) * s_a + alpha * s_b
-                })
+                });
+                (count, score, vllm_dual_key_p_value(*alpha, score, count))
             }
 
             // SGLang
             DetectorKind::Sglang(SglangDetectorKind::Gumbel { key, context }) => {
-                let (tokens, prompt_len) = context.prepare_inputs(token_ids, prompt_token_ids);
+                let (tokens, prompt_len) =
+                    context.prepare_inputs(token_ids, prompt_token_ids.unwrap_or_default());
                 let windows = context.windows(&tokens, prompt_len);
 
-                accumulate_scores(windows, |context, token| {
+                gumbel_result(accumulate_scores(windows, |context, token| {
                     let context_hash = murmur3_words(context);
                     DetectorKind::sglang_gumbel_score(*key, context_hash, token)
-                })
+                }))
             }
             DetectorKind::Sglang(SglangDetectorKind::DualKeyGumbel {
                 key_a,
@@ -344,10 +353,11 @@ impl WatermarkDetector {
                 mixing_probability,
                 context,
             }) => {
-                let (tokens, prompt_len) = context.prepare_inputs(token_ids, prompt_token_ids);
+                let (tokens, prompt_len) =
+                    context.prepare_inputs(token_ids, prompt_token_ids.unwrap_or_default());
                 let windows = context.windows(&tokens, prompt_len);
                 let mixing_threshold = (*mixing_probability * 2_f64.powi(32)) as u32;
-                accumulate_scores(windows, |context, token| {
+                gumbel_result(accumulate_scores(windows, |context, token| {
                     let context_hash = murmur3_words(context);
                     let coin = position_coin(*key_a, *key_b, context_hash);
                     let key = if coin < mixing_threshold {
@@ -356,7 +366,7 @@ impl WatermarkDetector {
                         *key_b
                     };
                     DetectorKind::sglang_gumbel_score(key, context_hash, token)
-                })
+                }))
             }
             DetectorKind::Sglang(SglangDetectorKind::SynthId {
                 keys,
@@ -365,27 +375,37 @@ impl WatermarkDetector {
             }) => {
                 let tokens = context.prepare_inputs(token_ids);
                 let windows = context.scored_windows(&tokens, *hash_iv);
-                accumulate_scores(windows, |context_hash, token| {
+                let (count, score) = accumulate_scores(windows, |context_hash, token| {
                     crate::synthid::synthid_score(context_hash, token, keys)
-                })
+                });
+                (
+                    count,
+                    score,
+                    binomial_survival(score as usize, count * keys.len()),
+                )
             }
         }
     }
 
     /// Score completion tokens without a prompt.
     ///
-    /// Equivalent to [`Self::detect_with_prompt`] with an empty prompt. SGLang Gumbel
-    /// uses the first `context_window` tokens as context only. vLLM pads
-    /// missing context with `-1` and can score the first token.
+    /// TensorRT-LLM and SGLang Gumbel start scoring after the first full
+    /// context window. For TensorRT-LLM an unknown prompt differs from an
+    /// explicitly empty one. vLLM pads missing context with `-1` and can
+    /// score the first token.
     ///
     /// An empty input has a p-value of 1 and is not watermarked.
     pub fn detect(&self, token_ids: &[u32]) -> Detection {
-        self.detect_with_prompt(token_ids, &[])
+        self.detect_inner(token_ids, None)
     }
 
     /// Score completion tokens using the original prompt as initial context.
     ///
     /// Pass the completion and prompt separately. Prompt tokens are never scored.
+    /// TensorRT-LLM pads short or explicitly empty prompts with `u32::MAX`.
+    /// Its `all` mode also searches the prompt and skips the first `context_width`
+    /// completion positions. Use [`Self::detect`] if the prompt is unknown.
+    ///
     /// SGLang Gumbel keeps up to `context_window` tokens from the end of the prompt.
     /// Even a single prompt token lets it score the first completion token.
     /// With an empty prompt, scoring starts after a full context window.
@@ -418,13 +438,20 @@ impl WatermarkDetector {
     /// assert_eq!(result.num_scored_tokens, 5);
     /// ```
     pub fn detect_with_prompt(&self, token_ids: &[u32], prompt_token_ids: &[u32]) -> Detection {
-        let (num_scored_tokens, score) = self.collect_scores(token_ids, prompt_token_ids);
-        let p_value = self.kind.p_value(score, num_scored_tokens);
+        self.detect_inner(token_ids, Some(prompt_token_ids))
+    }
+
+    fn detect_inner(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Detection {
+        let (num_scored_tokens, score, p_value) = self.evaluate(token_ids, prompt_token_ids);
+        let is_watermarked = match self.kind {
+            DetectorKind::TensorRtLlm(_) => p_value < self.threshold,
+            DetectorKind::Sglang(_) | DetectorKind::Vllm(_) => p_value <= self.threshold,
+        };
         Detection {
             num_scored_tokens,
             score,
             p_value,
-            is_watermarked: p_value <= self.threshold,
+            is_watermarked,
         }
     }
 }
@@ -652,13 +679,13 @@ mod tests {
     }
 
     #[test]
-    fn test_collect_scores() {
+    fn test_evaluate() {
         let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
-        let output = detector.collect_scores(&[7, 11, 13, 7, 11, 17], &[]);
-        assert_eq!(output, (5, 3.6035536941461612));
+        let output = detector.evaluate(&[7, 11, 13, 7, 11, 17], None);
+        assert_eq!(output, (5, 3.6035536941461612, 0.7057587701966649));
 
-        let empty_output = detector.collect_scores(&[], &[]);
-        assert_eq!(empty_output, (0, 0.0));
+        let empty_output = detector.evaluate(&[], None);
+        assert_eq!(empty_output, (0, 0.0, 1.0));
     }
 
     #[test]

@@ -81,8 +81,9 @@ impl TextDetector {
 
     /// Detect a watermark in completion text without a prompt.
     ///
-    /// For SGLang Gumbel, use [`Self::detect_text_with_prompt`] when the prompt is available
-    /// so that scoring can start with the first completion token.
+    /// For SGLang Gumbel and TensorRT-LLM, use [`Self::detect_text_with_prompt`]
+    /// when the original prompt is available. TensorRT-LLM distinguishes an
+    /// unknown prompt from an explicitly empty prompt.
     ///
     /// No special tokens are added. Returns a tokenizer error if encoding fails.
     pub fn detect_text(&self, text: &str) -> tokenizers::Result<Detection> {
@@ -93,7 +94,7 @@ impl TextDetector {
     /// Detect a watermark in completion `text` using `prompt` as initial context.
     ///
     /// The two strings are tokenized separately without adding special tokens.
-    /// SGLang Gumbel uses the prompt as context. SGLang SynthID and vLLM ignore it during
+    /// SGLang Gumbel and TensorRT-LLM use the prompt. SGLang SynthID and vLLM ignore it during
     /// scoring. See [`WatermarkDetector::detect_with_prompt`] for details.
     ///
     /// Token boundaries can change when re-encoding text. If you have the original

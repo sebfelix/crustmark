@@ -13,13 +13,13 @@ fn mix64(mut x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
-fn context_seed(key: u64, context: &[u32]) -> u64 {
+pub(crate) fn context_seed(key: u64, context: &[u32]) -> u64 {
     context.iter().fold(key, |acc, &token_id| {
         mix64((acc ^ u64::from(token_id)).wrapping_add(GOLDEN))
     })
 }
 
-fn philox_uniform(seed: u64, token_id: u32) -> f32 {
+pub(crate) fn philox_uniform(seed: u64, token_id: u32) -> f32 {
     let counter = [token_id, 0, 0, 0];
     let key = [seed as u32, (seed >> 32) as u32];
     let philox_word = philox4x32_10(counter, key)[0];
