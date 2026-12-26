@@ -1,6 +1,7 @@
 const GOLDEN: u64 = 0x9E37_79B9_7F4A_7C15;
 const MIX_C1: u64 = 0xBF58_476D_1CE4_E5B9;
 const MIX_C2: u64 = 0x94D0_49BB_1331_11EB;
+const SECONDARY_SALT: u64 = 0xD1B5_4A32_D192_ED03;
 
 use super::philox::philox4x32_10;
 
@@ -26,9 +27,13 @@ fn philox_uniform(seed: u64, token_id: u32) -> f32 {
     numerator as f32 / (1_u32 << 24) as f32
 }
 
+pub(crate) fn secondary_key(key: u64) -> u64 {
+    mix64(key ^ SECONDARY_SALT)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{context_seed, mix64, philox_uniform};
+    use super::{context_seed, mix64, philox_uniform, secondary_key};
 
     fn references() -> Vec<serde_json::Value> {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
@@ -92,5 +97,15 @@ mod tests {
         assert_eq!(context_seed(42, &[7, 11]), 15_068_200_124_972_702_636);
         assert_eq!(context_seed(0, &[0]), 16_294_208_416_658_607_535);
         assert_eq!(context_seed(42, &[u32::MAX, 8]), 15_083_112_069_255_833_904);
+    }
+
+    #[test]
+    fn secondary_key_test() {
+        for case in references() {
+            // Use the reference seed to test the secondary key generation.
+            let key = case["in"]["key"].as_u64().unwrap();
+            let expected = case["out"]["secondary_key"].as_u64().unwrap();
+            assert_eq!(secondary_key(key), expected, "{}", case["name"]);
+        }
     }
 }
