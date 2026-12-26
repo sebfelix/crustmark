@@ -358,3 +358,190 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
         }
     }
 }
+
+mod sglang_generated {
+    use super::assert_eq_rel;
+    use crustmark::{
+        Detection, Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
+        WatermarkDetector,
+    };
+    use serde_json::Value;
+
+    const FIXTURES: [(&str, &str); 3] = [
+        (
+            "gumbel",
+            include_str!("text_fixtures/sglang/1.0.1/gumbel_qwen3_0_6b_generated.json"),
+        ),
+        (
+            "dual_key_gumbel",
+            include_str!("text_fixtures/sglang/1.0.1/dual_key_gumbel_qwen3_0_6b_generated.json"),
+        ),
+        (
+            "synthid",
+            include_str!("text_fixtures/sglang/1.0.1/synthid_qwen3_0_6b_generated.json"),
+        ),
+    ];
+    const MODEL: &str = "Qwen/Qwen3-0.6B";
+    const REVISION: &str = "c1899de289a04d12100db370d81485cdf75e47ca";
+
+    fn profile(algorithm: &str, input: &Value, keys: &Value) -> Profile {
+        let key = |name: &str| {
+            u64::from_str_radix(keys[name].as_str().unwrap().trim_start_matches("0x"), 16).unwrap()
+        };
+        let number = |name: &str| usize::try_from(input[name].as_u64().unwrap()).unwrap();
+        let prf = || input["prf"].as_str().unwrap().parse::<SglangPrf>().unwrap();
+        let algorithm = match algorithm {
+            "gumbel" => SglangAlgorithm::Gumbel {
+                prf: prf(),
+                key: key("key"),
+                context_window: number("context_window"),
+                max_contexts: number("max_contexts"),
+            },
+            "dual_key_gumbel" => SglangAlgorithm::DualKeyGumbel {
+                prf: prf(),
+                key_a: key("key"),
+                key_b: key("key_b"),
+                mixing_probability: input["mixing_probability"].as_f64().unwrap(),
+                context_window: number("context_window"),
+                max_contexts: number("max_contexts"),
+            },
+            "synthid" => SglangAlgorithm::SynthId {
+                keys: serde_json::from_value(keys["keys"].clone()).unwrap(),
+                ngram_len: number("ngram_len"),
+                context_history_size: number("context_history_size"),
+                skip_first_ngram_calls: input["skip_first_ngram_calls"].as_bool().unwrap(),
+            },
+            _ => panic!("Unknown algorithm {algorithm}"),
+        };
+        Profile::Sglang(SglangProfile {
+            release: SglangRelease::V1_0_1,
+            algorithm,
+            threshold: input["p_value_threshold"].as_f64().unwrap(),
+        })
+    }
+
+    fn assert_result(result: Detection, expected: &Value, marked: bool) {
+        assert_eq!(expected["num_scored_tokens"], result.num_scored_tokens);
+        assert_eq_rel(result.score, expected["score"].as_f64().unwrap(), 1e-12);
+        assert_eq_rel(result.p_value, expected["p_value"].as_f64().unwrap(), 1e-12);
+        assert_eq!(expected["is_watermarked"], marked);
+        assert_eq!(result.is_watermarked, marked);
+    }
+
+    #[test]
+    fn qwen_tokens_detect_only_marked_outputs_with_matching_keys() {
+        for (algorithm, json) in FIXTURES {
+            let fixture: Value = serde_json::from_str(json).unwrap();
+            assert_eq!(fixture["engine"], "sglang");
+            assert_eq!(fixture["version"], "1.0.1");
+            assert_eq!(fixture["commit"], SglangRelease::V1_0_1.commit());
+            assert_eq!(fixture["algorithm"], algorithm);
+            assert_eq!(fixture["tokenizer"]["repo_id"], MODEL);
+            assert_eq!(fixture["tokenizer"]["commit"], REVISION);
+            let cases = fixture["references"].as_array().unwrap();
+            assert_eq!(cases.len(), 2);
+            for (name, marked) in [
+                ("generated_watermarked_essay", true),
+                ("generated_unmarked_essay", false),
+            ] {
+                let case = cases.iter().find(|c| c["name"] == name).unwrap();
+                let input = &case["in"];
+                let generation = &case["generation"];
+                assert_eq!(generation["model_repo_id"], MODEL);
+                assert_eq!(generation["model_commit"], REVISION);
+                assert_eq!(generation["watermarking"], marked);
+                assert_eq!(input["p_value_threshold"], 0.01);
+                let mut ids: Vec<u32> = serde_json::from_value(input["token_ids"].clone()).unwrap();
+                let prompt: Vec<u32> =
+                    serde_json::from_value(input["prompt_token_ids"].clone()).unwrap();
+                assert!(ids.len() >= 200 && !prompt.is_empty());
+                let detector =
+                    WatermarkDetector::from_profile(&profile(algorithm, input, input)).unwrap();
+                assert_result(
+                    detector.detect_with_prompt(&ids, &prompt),
+                    &case["out"],
+                    marked,
+                );
+                if marked {
+                    let wrong = &case["alternate_detections"][0];
+                    let other =
+                        WatermarkDetector::from_profile(&profile(algorithm, input, wrong)).unwrap();
+                    assert_result(
+                        other.detect_with_prompt(&ids, &prompt),
+                        &wrong["out"],
+                        false,
+                    );
+                }
+                let terminal: Vec<u32> =
+                    serde_json::from_value(generation["terminal_token_ids"].clone()).unwrap();
+                match generation["finish_reason"].as_str().unwrap() {
+                    "length" => {
+                        assert!(terminal.is_empty());
+                        assert_eq!(generation["max_tokens"], ids.len());
+                    }
+                    "stop" => assert_eq!(terminal, [151645]),
+                    reason => panic!("Unexpected finish reason {reason}"),
+                }
+                ids.extend(terminal);
+                assert_eq!(generation["output_token_count"], ids.len());
+                assert_result(
+                    detector.detect_with_prompt(&ids, &prompt),
+                    &generation["full_output_detection"],
+                    marked,
+                );
+            }
+        }
+    }
+
+    #[cfg(feature = "hub")]
+    #[test]
+    #[ignore = "downloads a pinned tokenizer from the Hugging Face Hub"]
+    fn pinned_qwen_text_matches_sglang_1_0_1() {
+        let tokenizer = crustmark::TokenizerSpec {
+            repo_id: MODEL.into(),
+            commit: REVISION.into(),
+        }
+        .load()
+        .unwrap();
+        for (algorithm, json) in FIXTURES {
+            let fixture: Value = serde_json::from_str(json).unwrap();
+            for case in fixture["references"].as_array().unwrap() {
+                let input = &case["in"];
+                let text = input["text"].as_str().unwrap();
+                let prompt = case["generation"]["rendered_prompt"].as_str().unwrap();
+                let detector = crustmark::TextDetector::from_profile(
+                    &profile(algorithm, input, input),
+                    tokenizer.clone(),
+                )
+                .unwrap();
+                assert_eq!(
+                    serde_json::json!(detector.token_ids(text).unwrap()),
+                    input["token_ids"]
+                );
+                assert_eq!(
+                    serde_json::json!(detector.token_ids(prompt).unwrap()),
+                    input["prompt_token_ids"]
+                );
+                let marked = case["generation"]["watermarking"].as_bool().unwrap();
+                assert_result(
+                    detector.detect_text_with_prompt(text, prompt).unwrap(),
+                    &case["out"],
+                    marked,
+                );
+                if marked {
+                    let wrong = &case["alternate_detections"][0];
+                    let other = crustmark::TextDetector::from_profile(
+                        &profile(algorithm, input, wrong),
+                        tokenizer.clone(),
+                    )
+                    .unwrap();
+                    assert_result(
+                        other.detect_text_with_prompt(text, prompt).unwrap(),
+                        &wrong["out"],
+                        false,
+                    );
+                }
+            }
+        }
+    }
+}

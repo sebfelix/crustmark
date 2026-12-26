@@ -82,6 +82,14 @@ n-gram can produce identical bits once its context leaves the history.
 Check the false-positive rate on representative unwatermarked outputs,
 especially for long or repetitive completions.
 
+### Generated text
+
+The [SGLang text references](../tests/text_fixtures/sglang/README.md) cover
+Qwen3-0.6B completions with watermarking enabled and disabled for all three
+algorithms. The [text tests](../tests/text_reference.rs) check original token IDs,
+wrong keys and, with the pinned tokenizer, re-encoded text. The SynthID
+reference p-values are computed separately with SciPy.
+
 ### Reproduce the SGLang fixtures
 
 Run the [Gumbel generator](../tests/reference_generators/sglang/generate_gumbel.py) from
