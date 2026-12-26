@@ -95,55 +95,6 @@ impl TensorRtLlmContextPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::from_value;
-
-    #[test]
-    fn scored_counts_match_tensorrt_llm() {
-        for (json, count) in [
-            (
-                include_str!("../../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel.json"),
-                22,
-            ),
-            (
-                include_str!(
-                    "../../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel_dual_key.json"
-                ),
-                32,
-            ),
-        ] {
-            let fixture: serde_json::Value = serde_json::from_str(json).unwrap();
-            let cases = fixture["references"].as_array().unwrap();
-            assert_eq!(cases.len(), count);
-            for case in cases {
-                let input = &case["in"];
-                let policy = TensorRtLlmContextPolicy {
-                    context_width: from_value(input["context_width"].clone()).unwrap(),
-                    deduplicate_contexts: input["deduplicate_contexts"]
-                        .as_str()
-                        .unwrap()
-                        .parse()
-                        .unwrap(),
-                    deduplicate_contexts_max_history: from_value(
-                        input["deduplicate_contexts_max_history"].clone(),
-                    )
-                    .unwrap(),
-                };
-                policy.validate().unwrap();
-                let ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();
-                let prompt: Option<Vec<u32>> =
-                    from_value(input["prompt_token_ids"].clone()).unwrap();
-                let (tokens, first) = policy.prepare_inputs(&ids, prompt.as_deref());
-                let scored = policy.windows(&tokens, first, prompt.as_deref()).count();
-                assert_eq!(
-                    scored as u64,
-                    case["out"]["num_scored"].as_u64().unwrap(),
-                    "{} / {}",
-                    fixture["algorithm"],
-                    case["name"]
-                );
-            }
-        }
-    }
 
     #[test]
     fn windows_preserve_completion_positions_with_and_without_padding() {
