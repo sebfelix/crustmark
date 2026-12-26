@@ -1,0 +1,32 @@
+[workspace]
+languages = ["python"]
+alef_version = "1.1.0"
+
+[[crates]]
+name = "crustmark-bridge"
+sources = ["crates/crustmark-bridge/src/lib.rs"]
+version_from = "crates/crustmark-bridge/Cargo.toml"
+
+[crates.scaffold]
+license = "MPL-2.0"
+description = "Token watermark detection for vLLM and SGLang."
+repository = "https://github.com/sebfelix/crustmark"
+
+[crates.python]
+pip_name = "crustmark"
+module_name = "_crustmark"
+send_sync_types = ["WatermarkDetector"]
+release_gil = true
+
+[crates.python.stubs]
+output = "packages/python/crustmark"
+
+[workspace.ownership]
+user_owned = [
+    "packages/python/crustmark/__init__.py",
+    ".gitattributes",
+    ".gitignore",
+    "rust-toolchain.toml",
+    "rustfmt.toml",
+    "packages/python/README.md",
+]

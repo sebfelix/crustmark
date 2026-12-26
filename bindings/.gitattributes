@@ -1,0 +1,7 @@
+crates/crustmark-bridge-py/** linguist-generated=true
+packages/python/** linguist-generated=true
+packages/python/crustmark/__init__.py -linguist-generated
+packages/python/README.md -linguist-generated
+docs/reference/** linguist-generated=true
+.alef-*.toml linguist-generated=true
+poly.toml linguist-generated=true
