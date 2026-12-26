@@ -7,7 +7,7 @@ use crate::key_derivation::{
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
 use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
-use crate::{Profile, ResolveError, prf::philox::philox_word};
+use crate::{Profile, ResolveError, prf::vllm::philox_word};
 use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
 
 /// Statistics and decision returned by a watermark detector.

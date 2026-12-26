@@ -1,2 +1,3 @@
 pub(crate) mod murmur3;
-pub(crate) mod philox;
+mod philox;
+pub(crate) mod vllm;
