@@ -57,6 +57,7 @@ fn compute_g_value(context_hash: i64, token_id: u32, key: i64) -> bool {
 struct ContextHistory {
     hashes: Vec<i64>,
     cursor: usize,
+    filled: usize,
 }
 
 impl ContextHistory {
@@ -64,11 +65,15 @@ impl ContextHistory {
         ContextHistory {
             hashes: vec![0_i64; capacity],
             cursor: 0,
+            filled: 0,
         }
     }
 
     fn record(&mut self, hash: i64) -> bool {
-        let is_new = !self.hashes.contains(&hash);
+        // Unwritten slots in SGLang contain zero. Only scan the populated prefix.
+        let is_new = (hash != 0 || self.filled == self.hashes.len())
+            && !self.hashes[..self.filled].contains(&hash);
+        self.filled = (self.filled + 1).min(self.hashes.len());
         self.hashes[self.cursor] = hash;
         self.cursor = (self.cursor + 1) % self.hashes.len();
         is_new
@@ -137,6 +142,17 @@ mod tests {
         let mut history = ContextHistory::new(1);
         assert!(!history.record(0));
         assert!(history.record(7));
+        assert!(history.record(0));
+    }
+
+    #[test]
+    fn zero_remains_in_history_until_all_zero_slots_are_overwritten() {
+        let mut history = ContextHistory::new(3);
+        assert!(history.record(1));
+        assert!(!history.record(0));
+        assert!(history.record(2));
+        assert!(history.record(3));
+        assert!(history.record(4));
         assert!(history.record(0));
     }
 
