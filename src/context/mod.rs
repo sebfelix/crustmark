@@ -1,5 +1,6 @@
 mod sglang;
 mod tensorrt_llm;
+mod transformers;
 mod vllm;
 
 pub(crate) use sglang::SglangGumbelContextPolicy;
