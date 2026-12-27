@@ -198,3 +198,4 @@ pub use profiles::{
 
 pub use config::{ConfigError, ConfigParameter};
 pub use detector::{BuildError, Detection, DetectionDetails, WatermarkDetector};
+pub use statistics::p_value_from_z_score;
