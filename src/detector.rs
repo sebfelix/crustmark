@@ -36,6 +36,21 @@ pub struct Detection {
     /// TensorRT-LLM requires a p-value strictly below the threshold.
     /// vLLM and SGLang also accept equality.
     pub is_watermarked: bool,
+    /// Additional statistics reported by the algorithm, if available.
+    pub details: Option<DetectionDetails>,
+}
+
+/// Algorithm-specific statistics returned in [`Detection::details`].
+#[non_exhaustive]
+pub enum DetectionDetails {
+    /// Greenlist membership statistics for Red-Green watermarking.
+    #[non_exhaustive]
+    RedGreen {
+        /// Number of scored tokens that belonged to the greenlist at their position.
+        num_green_tokens: usize,
+        /// Fraction of scored tokens that were green, or `None` if no tokens were scored.
+        green_fraction: Option<f64>,
+    },
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -447,11 +462,13 @@ impl WatermarkDetector {
             DetectorKind::TensorRtLlm(_) => p_value < self.threshold,
             DetectorKind::Sglang(_) | DetectorKind::Vllm(_) => p_value <= self.threshold,
         };
+        let details = None;
         Detection {
             num_scored_tokens,
             score,
             p_value,
             is_watermarked,
+            details,
         }
     }
 }

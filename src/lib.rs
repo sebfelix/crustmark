@@ -197,4 +197,4 @@ pub use profiles::{
 };
 
 pub use config::{ConfigError, ConfigParameter};
-pub use detector::{BuildError, Detection, WatermarkDetector};
+pub use detector::{BuildError, Detection, DetectionDetails, WatermarkDetector};
