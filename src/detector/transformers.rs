@@ -2,8 +2,8 @@ use crate::context::TransformersContextPolicy;
 use crate::prf::torch_cpu::is_green;
 use crate::prf::transformers::{SelfHash, lefthash_seed};
 use crate::{
-    ConfigError, ConfigParameter, TransformersAlgorithm, TransformersProfile,
-    TransformersSeedingScheme,
+    ConfigError, ConfigParameter, DetectionDetails, TransformersAlgorithm, TransformersProfile,
+    TransformersSeedingScheme, p_value_from_z_score,
 };
 
 /// Key-specific state shared across all windows scored by a detector.
@@ -106,6 +106,38 @@ impl TransformersDetector {
 
         (num_scored_tokens, num_green_tokens)
     }
+
+    /// Returns the scored token count, z-score, upper-tail p-value and greenlist statistics.
+    ///
+    /// With no scored tokens the green fraction is undefined. We report a neutral
+    /// score of zero and a p-value of one to prevent a positive detection.
+    pub(super) fn evaluate(&self, token_ids: &[u32]) -> (usize, f64, f64, DetectionDetails) {
+        let (num_scored_tokens, num_green_tokens) = self.count_tokens(token_ids);
+        if num_scored_tokens == 0 {
+            return (
+                0,
+                0.0,
+                1.0,
+                DetectionDetails::RedGreen {
+                    num_green_tokens,
+                    green_fraction: None,
+                },
+            );
+        }
+        let total = num_scored_tokens as f64;
+        let green = num_green_tokens as f64;
+        let ratio = self.greenlist_ratio;
+
+        let green_fraction = green / total;
+        let z_score = (green - ratio * total) / (ratio * total * (1.0 - ratio)).sqrt();
+        let p_value = p_value_from_z_score(z_score);
+        let details = DetectionDetails::RedGreen {
+            num_green_tokens,
+            green_fraction: Some(green_fraction),
+        };
+
+        (num_scored_tokens, z_score, p_value, details)
+    }
 }
 
 #[cfg(test)]
@@ -132,6 +164,65 @@ mod tests {
             },
             threshold: 0.01,
         }
+    }
+
+    #[test]
+    fn evaluation_without_scored_tokens_is_neutral() {
+        let detector = TransformersDetector::from_profile(&profile(128, 0.25, 2)).unwrap();
+        let (count, z, p, details) = detector.evaluate(&[7, 11, 13]);
+        assert_eq!((count, z, p), (0, 0.0, 1.0));
+        assert!(matches!(
+            details,
+            DetectionDetails::RedGreen {
+                num_green_tokens: 0,
+                green_fraction: None,
+            }
+        ));
+    }
+
+    #[test]
+    fn evaluation_uses_configured_ratio_when_greenlist_size_rounds_down() {
+        // Transformers 5.27.1, lefthash_fractional_size.
+        let mut profile = profile(129, 0.3, 1);
+        let TransformersAlgorithm::RedGreen {
+            ignore_repeated_ngrams,
+            bos_token_id,
+            ..
+        } = &mut profile.algorithm;
+        *ignore_repeated_ngrams = false;
+        *bos_token_id = Some(1);
+        let detector = TransformersDetector::from_profile(&profile).unwrap();
+        let (count, z, p, details) = detector.evaluate(&[7, 11, 13, 7, 11, 17, 0, 127]);
+        assert_eq!(count, 7);
+        assert!((z - (-0.08247860988423232)).abs() < 1e-14);
+        assert!((p - 0.5328669363939076).abs() < 1e-14);
+        let DetectionDetails::RedGreen {
+            num_green_tokens,
+            green_fraction,
+        } = details;
+        assert_eq!(num_green_tokens, 2);
+        assert_eq!(green_fraction, Some(2.0 / 7.0));
+    }
+
+    #[test]
+    fn evaluation_matches_transformers_at_z_threshold() {
+        // Transformers 5.27.1, lefthash_at_threshold.
+        let mut profile = profile(128, 0.25, 1);
+        let TransformersAlgorithm::RedGreen {
+            ignore_repeated_ngrams,
+            ..
+        } = &mut profile.algorithm;
+        *ignore_repeated_ngrams = false;
+        let detector = TransformersDetector::from_profile(&profile).unwrap();
+        let (count, z, p, details) = detector.evaluate(&[3; 4]);
+        assert_eq!((count, z), (3, 3.0));
+        assert!((p - 0.0013498980316300957).abs() < 1e-16);
+        let DetectionDetails::RedGreen {
+            num_green_tokens,
+            green_fraction,
+        } = details;
+        assert_eq!(num_green_tokens, 3);
+        assert_eq!(green_fraction, Some(1.0));
     }
 
     #[test]
