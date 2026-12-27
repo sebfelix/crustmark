@@ -1,11 +1,16 @@
 mod sglang;
 mod tensorrt_llm;
+mod transformers;
 mod vllm;
 
 pub use sglang::{SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, SglangSchemeId};
 pub use tensorrt_llm::{
     TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile,
     TensorRtLlmRelease, TensorRtLlmSchemeId,
+};
+pub use transformers::{
+    TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
+    TransformersSchemeId, TransformersSeedingScheme,
 };
 pub use vllm::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId};
 

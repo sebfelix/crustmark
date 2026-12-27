@@ -192,8 +192,10 @@ pub use text::{TextBuildError, TokenizerSpec};
 pub use profiles::{
     Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
     SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
-    TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, VllmAlgorithm, VllmPrf,
-    VllmProfile, VllmRelease, VllmSchemeId, resolve,
+    TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm,
+    TransformersPrf, TransformersProfile, TransformersRelease, TransformersSchemeId,
+    TransformersSeedingScheme, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId,
+    resolve,
 };
 
 pub use config::{ConfigError, ConfigParameter};
