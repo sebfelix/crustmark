@@ -1,7 +1,7 @@
 # Crustmark bindings
 
-The [Python package](packages/python/README.md) scores token IDs for vLLM
-and SGLang. The Rust core builds with its default features disabled. Detection
+The [Python package](packages/python/README.md) scores token IDs for vLLM,
+SGLang and TensorRT-LLM. The Rust core builds with its default features disabled. Detection
 requires no model weights, Python tokenizer or network access.
 
 ## Build and test a wheel
@@ -20,33 +20,32 @@ python tests/python/check.py
 ```
 
 The [test script](tests/python/check.py) runs against the installed package.
-It checks all 558 upstream reference cases, integer limits, profile validation,
+It checks all 623 upstream reference cases, integer limits, profile validation,
 optional prompts and concurrent calls on a shared detector.
 
 ## Where to make changes
 
 | Path | Purpose |
 | --- | --- |
-| [crates/crustmark-bridge](crates/crustmark-bridge/src/lib.rs) | Handwritten conversion from a flat configuration to Rust engine profiles |
+| [Rust API](../src/lib.rs) | Source types and detector implementation |
 | [alef.toml](alef.toml) | Alef version, generation targets and ownership rules |
-| [crates/crustmark-bridge-py](crates/crustmark-bridge-py/src/lib.rs) | Generated PyO3 wrapper |
-| [packages/python/crustmark](packages/python/crustmark/__init__.py) | Handwritten public API in `__init__.py` and generated native stubs |
-| [docs/reference](docs/reference/api-python.md) | Generated reference for the low-level bridge |
-| [tests/python](tests/python/check.py) | Public API and fixture checks |
+| [crates/crustmark-py](crates/crustmark-py/src/lib.rs) | Generated PyO3 wrapper |
+| [packages/python/crustmark](packages/python/crustmark/__init__.py) | Generated Python API and type declarations |
 
-Both keys pass directly from Python integers to Rust `u64` fields. PyO3 checks
-their range when the detector is created. For each call, PyO3 converts token
-sequences into owned Rust vectors and releases the GIL for scoring.
+The separate Cargo workspace depends directly on the root crate with only
+the `bindings` feature enabled. This feature provides Serde derives and an
+owned constructor while [Alef #1289](https://github.com/xberg-io/alef/issues/1289)
+and [Alef #1290](https://github.com/xberg-io/alef/issues/1290) are pending.
+PyO3 converts token sequences into owned Rust vectors and releases the GIL
+during scoring.
 
-## Regenerate after changing the bridge
+## Regenerate after changing the Rust API
 
-Install [Alef 1.1.0](https://github.com/xberg-io/alef/releases/tag/v1.1.0)
+Install [Alef 1.3.1](https://github.com/xberg-io/alef/releases/tag/v1.3.1)
 on PATH. Run the entire sequence from `bindings/` to keep scaffolding inside
-this Cargo workspace. Alef writes its own metadata alongside the generated
-files. Include those records and the workspace lockfile in reviews.
+this Cargo workspace. Include Alef metadata and the workspace lockfile in reviews.
 
 ```bash
-cargo fmt -p crustmark-bridge
 alef generate
 alef scaffold
 alef stubs
@@ -56,8 +55,6 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
-Review the diff, rebuild the wheel and run the Python checks. The ownership
-rules protect the public Python API during regeneration. Alef regenerates
-the native wrapper and its type declarations. The GitHub workflow verifies
-the generated files, tests native wheels and uploads them as CI artifacts.
-It has no registry publishing step.
+Review the diff, rebuild the wheel and run the Python checks. The GitHub
+workflow verifies the generated files, tests native wheels and uploads
+them as CI artifacts. It has no registry publishing step.

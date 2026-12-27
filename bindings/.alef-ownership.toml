@@ -18,7 +18,6 @@ owned_paths = [
   "docs/reference/configuration.md",
   "docs/reference/errors.md",
   "docs/reference/types.md",
-  "packages/python/LICENSE",
   "packages/python/crustmark/_crustmark.pyi",
   "packages/python/crustmark/py.typed",
 ]
