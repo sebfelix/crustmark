@@ -2,7 +2,7 @@ use crate::TransformersSeedingScheme;
 
 /// Controls input preparation and n-gram selection for Transformers detection.
 pub(crate) struct TransformersContextPolicy {
-    /// Number of tokens used to derive the seed.
+    /// N-gram width excluding the target for LeftHash and including it for SelfHash.
     pub(crate) context_width: usize,
     /// Determines whether the target token participates in seeding.
     pub(crate) seeding_scheme: TransformersSeedingScheme,
@@ -22,6 +22,18 @@ impl TransformersContextPolicy {
             return token_ids;
         };
         token_ids.strip_prefix(&[bos]).unwrap_or(token_ids)
+    }
+
+    /// Yields overlapping n-grams borrowed from the prepared input in token order.
+    ///
+    /// The last token is always the target. LeftHash seeds from the token
+    /// immediately before it. SelfHash seeds from the entire window.
+    pub(crate) fn windows<'a>(&self, tokens: &'a [u32]) -> impl Iterator<Item = &'a [u32]> {
+        let window_size = match self.seeding_scheme {
+            TransformersSeedingScheme::LeftHash => self.context_width + 1,
+            TransformersSeedingScheme::SelfHash => self.context_width,
+        };
+        tokens.windows(window_size)
     }
 }
 
@@ -61,5 +73,41 @@ mod tests {
         let policy = policy(Some(7));
         assert!(policy.prepare_inputs(&[]).is_empty());
         assert!(policy.prepare_inputs(&[7]).is_empty());
+    }
+
+    #[test]
+    fn lefthash_windows_append_the_target_to_the_context() {
+        let policy = TransformersContextPolicy {
+            context_width: 2,
+            ..policy(None)
+        };
+        let tokens = [10, 20, 30, 40, 50];
+        let windows: Vec<_> = policy.windows(&tokens).collect();
+        assert_eq!(windows, [&tokens[..3], &tokens[1..4], &tokens[2..]]);
+    }
+
+    #[test]
+    fn selfhash_windows_include_the_target_in_the_context_width() {
+        let policy = TransformersContextPolicy {
+            context_width: 2,
+            seeding_scheme: TransformersSeedingScheme::SelfHash,
+            ..policy(None)
+        };
+        let tokens = [10, 20, 30, 40, 50];
+        let windows: Vec<_> = policy.windows(&tokens).collect();
+        assert_eq!(
+            windows,
+            [&tokens[..2], &tokens[1..3], &tokens[2..4], &tokens[3..]]
+        );
+    }
+
+    #[test]
+    fn selfhash_width_one_preserves_repeated_targets_by_default() {
+        let policy = TransformersContextPolicy {
+            seeding_scheme: TransformersSeedingScheme::SelfHash,
+            ..policy(None)
+        };
+        let windows: Vec<_> = policy.windows(&[7, 7, 11]).collect();
+        assert_eq!(windows, [[7], [7], [11]]);
     }
 }
