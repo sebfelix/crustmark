@@ -1,4 +1,5 @@
 mod tensorrt_llm;
+mod transformers;
 
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
 use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
