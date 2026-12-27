@@ -4,7 +4,7 @@ Crustmark detects watermarks in token IDs or text from three inference engines.
 
 | Engine | Verified releases | Algorithms | PRF |
 | --- | --- | --- | --- |
-| vLLM | 0.30.0–0.35.0 | Gumbel-max and dual-key Gumbel-max | Philox |
+| vLLM | 0.30.0–0.36.0 | Gumbel-max and dual-key Gumbel-max | Philox |
 | SGLang | 0.5.22, 0.5.23, 1.0.0, 1.0.1 | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
 | SGLang | 1.0.1 | SynthID (`synthid`) | SynthID 64-bit hash |
 | TensorRT-LLM | 1.4.0rc7 (release candidate) | Gumbel and dual-key Gumbel | Philox |
