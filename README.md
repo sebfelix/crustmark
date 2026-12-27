@@ -246,7 +246,7 @@ text can omit a terminal token or change token boundaries.
 
 ## Benchmarks
 
-Run all 35 [Criterion benchmarks](benches/detection.rs) from the repository root.
+Run all 56 [Criterion benchmarks](benches/detection.rs) from the repository root.
 The suite uses stored token IDs and requires no tokenizer or model download.
 
 ```sh
@@ -254,6 +254,7 @@ cargo bench --locked --no-default-features --bench detection
 ```
 
 To run only the Qwen cases, append `-- qwen` to the command.
+To run only the seven vLLM SynthID-Text cases, append `-- vllm_synthid_text`.
 Open `target/criterion/report/index.html` to explore the results.
 
 | Scenario | Input tokens | Input sequence |
@@ -262,8 +263,12 @@ Open `target/criterion/report/index.html` to explore the results.
 | `repeated` | 100, 1,000, 4,096 | IDs 0 through 15 repeated cyclically to exercise context deduplication |
 | `qwen` | 400 | The unmarked essay from the [Qwen3-0.6B fixture](tests/fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json) |
 
-Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0,
-SGLang 1.0.1 and TensorRT-LLM 1.4.0rc7, plus SGLang SynthID with eight keys. Criterion times one `WatermarkDetector::detect` call without a
+Each scenario runs on eight profiles. The six Gumbel profiles cover single-key
+and dual-key detection for vLLM 0.35.0, SGLang 1.0.1 and TensorRT-LLM 1.4.0rc7.
+SGLang 1.0.1 SynthID uses eight keys. Experimental vLLM SynthID-Text uses
+the [pinned snapshot](#experimental-synthid-text-support) with a tournament depth of 30.
+
+Criterion times one `WatermarkDetector::detect` call without a
 prompt. Detector construction, JSON parsing and input preparation happen
 outside the timed loop.
 
