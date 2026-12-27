@@ -128,13 +128,16 @@ const GUMBEL_GENERATED: &str =
 const DUAL_KEY_GENERATED: &str =
     include_str!("fixtures/text/vllm/0.35.0/dual_key_gumbel_qwen3_0_6b_generated.json");
 
+const SYNTHID_GENERATED: &str =
+    include_str!("fixtures/text/vllm/pr-70164-b5e5b3b/synthid_text_qwen3_0_6b_generated.json");
+
 fn reference_profile(fixture: &serde_json::Value, input: &serde_json::Value) -> VllmProfile {
     assert_eq!(input["prf"], "philox");
     assert_eq!(input["deduplicate_contexts"], true);
     let key = input["key"].as_u64().unwrap();
     let context_width = usize::try_from(input["context_width"].as_u64().unwrap()).unwrap();
     let threshold = input["p_value_threshold"].as_f64().unwrap();
-    match fixture["algorithm"].as_str().unwrap() {
+    let profile = match fixture["algorithm"].as_str().unwrap() {
         "gumbel" => profile(key, context_width, threshold),
         "dual_key_gumbel" => VllmProfile {
             release: VllmRelease::V0_35_0,
@@ -147,8 +150,23 @@ fn reference_profile(fixture: &serde_json::Value, input: &serde_json::Value) -> 
             },
             threshold,
         },
+        "synthid_text" => VllmProfile {
+            release: VllmRelease::Pr70164B5e5b3b,
+            algorithm: VllmAlgorithm::SynthIdText {
+                prf: VllmPrf::Philox,
+                key,
+                context_width,
+                deduplicate_contexts: true,
+                depth: serde_json::from_value(input["depth"].clone()).unwrap(),
+            },
+            threshold,
+        },
         name => panic!("Unknown algorithm {name}"),
-    }
+    };
+    assert_eq!(fixture["engine"], "vllm");
+    assert_eq!(fixture["version"], profile.release.to_string());
+    assert_eq!(fixture["commit"], profile.release.commit());
+    profile
 }
 
 fn assert_eq_rel(actual: f64, expected: f64, rel_tol: f64) {
@@ -168,11 +186,17 @@ fn assert_detection(
         result.num_scored_tokens,
         output["num_scored_tokens"].as_u64().unwrap() as usize
     );
-    assert_eq_rel(result.score, output["score"].as_f64().unwrap(), 1e-12);
+    let score = output["score"].as_f64().unwrap();
+    if matches!(profile.algorithm, VllmAlgorithm::SynthIdText { .. }) {
+        assert_eq!(result.score, score);
+    } else {
+        assert_eq_rel(result.score, score, 1e-12);
+    }
     let expected = output["p_value"].as_f64().unwrap();
-    // Match the general Gamma tolerance used by the token fixtures.
+    // Match the numerical tolerances used by the token fixtures.
     let tolerance = match profile.algorithm {
         VllmAlgorithm::DualKeyGumbel { alpha, .. } if !matches!(alpha, 0.0 | 0.5 | 1.0) => 2e-9,
+        VllmAlgorithm::SynthIdText { .. } => 1e-10,
         _ => 1e-12,
     };
     assert_eq_rel(result.p_value, expected, tolerance);
@@ -188,7 +212,6 @@ fn check_generated(fixture: &serde_json::Value, marked: bool) {
     } else {
         "generated_unmarked_essay"
     };
-    assert_eq!(fixture["version"], "0.35.0");
     let reference = fixture["references"]
         .as_array()
         .unwrap()
@@ -275,6 +298,19 @@ fn dual_key_qwen_detects_only_the_marked_text_with_the_correct_key() {
     check_generated(&fixture, false);
 }
 
+#[test]
+fn synthid_qwen_detects_only_the_marked_text_with_the_correct_key() {
+    let fixture: serde_json::Value = serde_json::from_str(SYNTHID_GENERATED).unwrap();
+    assert_eq!(fixture["algorithm"], "synthid_text");
+    let references = fixture["references"].as_array().unwrap();
+    assert_eq!(references.len(), 2);
+    for reference in references {
+        assert_eq!(reference["in"]["depth"], 30);
+    }
+    check_generated(&fixture, true);
+    check_generated(&fixture, false);
+}
+
 #[cfg(feature = "text")]
 #[test]
 fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
@@ -309,11 +345,12 @@ fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
 #[cfg(feature = "hub")]
 #[test]
 #[ignore = "downloads a pinned tokenizer from the Hugging Face Hub"]
-fn pinned_qwen_text_matches_vllm_0_35_0() {
-    let fixtures: [serde_json::Value; 3] = [
+fn pinned_qwen_text_matches_vllm() {
+    let fixtures: [serde_json::Value; 4] = [
         include_str!("fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b.json"),
         GUMBEL_GENERATED,
         DUAL_KEY_GENERATED,
+        SYNTHID_GENERATED,
     ]
     .map(|json| serde_json::from_str(json).unwrap());
 
@@ -333,12 +370,6 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
     let tokenizer = spec.load().unwrap();
 
     for fixture in &fixtures {
-        assert_eq!(fixture["engine"], "vllm");
-        assert_eq!(fixture["version"], "0.35.0");
-        assert_eq!(
-            fixture["commit"],
-            "4cc0dd4cb95e7cbe783e2532778520cfda95b914"
-        );
         assert_eq!(fixture["tokenizer"], fixtures[0]["tokenizer"]);
 
         for reference in fixture["references"].as_array().unwrap() {

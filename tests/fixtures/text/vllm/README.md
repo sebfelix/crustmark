@@ -44,3 +44,35 @@ selected detector. The marked run also records detection with key 43.
 The text tests compare the visible content and the full output including
 terminal tokens separately. The optional tokenizer test re-encodes the
 visible text and checks the resulting IDs before detection.
+
+## Experimental SynthID-Text
+
+The [SynthID-Text fixture](pr-70164-b5e5b3b/synthid_text_qwen3_0_6b_generated.json)
+uses the Python sources from [vLLM PR #70164 at b5e5b3b](https://github.com/vllm-project/vllm/commit/b5e5b3bde122d857a444c9841206c96e9bbc8a51)
+for sampling and detection. Native CPU extensions and the generated
+`_version.py` came from the official vLLM 0.35.0+cpu wheel. The Python,
+PyTorch and Transformers versions match the dual-key setup above.
+
+The reference host used two CPU compatibility adjustments. The 0.35.0
+attention scheduler accepts one head dimension, so the wrapper checked
+that Qwen's key and value head dimensions matched and passed that dimension
+once. The exact top-p operator was compiled separately from the snapshot's
+`csrc/cpu/topk_topp_exact.cpp` with its corresponding PyTorch registration.
+The watermark sampler, key derivation and detector were unchanged.
+
+For regeneration, use a CPU build of the pinned PR commit with its matching
+native extensions. Run from the Crustmark repository root. Generation may
+vary with the CPU kernels and runtime.
+
+```bash
+export TRITON_DEFAULT_BACKEND=cpu VLLM_CPU_OMP_THREADS_BIND=nobind OMP_NUM_THREADS=6
+for mode in on off; do
+  python tests/reference_generators/vllm/generate_text.py \
+    --algorithm synthid_text --depth 30 \
+    --watermarking "$mode" --output "/tmp/synthid-$mode.json"
+done
+```
+
+The two files correspond to the marked and unmarked entries in `references`.
+Both use the same Qwen snapshot and sampling settings. The marked entry
+also records detection with key 43. The detector uses Philox internally.

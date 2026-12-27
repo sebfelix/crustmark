@@ -43,3 +43,31 @@ The generator checks the original Gumbel results before writing the sibling
 `dual_key_gumbel.json`. The Rust integration tests check alpha coverage and compare
 each detection with the recorded outputs using the tolerances in the
 [compatibility matrix](../../../../docs/compatibility.md).
+
+## Experimental SynthID-Text
+
+The [12 token cases](pr-70164-b5e5b3b/synthid_text.json) use vLLM PR #70164 at
+commit `b5e5b3bde122d857a444c9841206c96e9bbc8a51`. The [generator](../../../reference_generators/vllm/generate_synthid.py)
+downloads the pinned sources and [upstream golden data](https://github.com/vllm-project/vllm/blob/b5e5b3bde122d857a444c9841206c96e9bbc8a51/tests/watermarking/watermarking_goldens.json)
+and verifies each SHA-256 digest. It loads the original CPU detector, key
+derivation and Philox code in a temporary package with stand-ins for server
+and GPU imports. No model weights or installed vLLM package are required.
+
+The first case replays the upstream 64-token sequence with key 42 and depth 30.
+Two controls score those same tokens with different keys. At a threshold of
+0.01, key 43 produces a false positive (p ≈ 0.00827) and key 44 produces a
+negative decision (p ≈ 0.132). The remaining cases cover empty input, repeated
+contexts with and without deduplication, key and context-width boundaries,
+and tournament depths up to 32.
+
+To reproduce the fixture from the repository root with Python 3.12:
+
+```sh
+uv run --no-project --python 3.12 --with torch==2.15.0 --with pydantic==2.14.4 --with regex==2026.12.23 \
+  python tests/reference_generators/vllm/generate_synthid.py \
+  --cache target/vllm-source --output target/synthid_text.json
+diff -u tests/fixtures/tokens/vllm/pr-70164-b5e5b3b/synthid_text.json target/synthid_text.json
+```
+
+Omit `--output` to update the checked-in fixture. The Rust test suite reads
+the JSON offline and allows a relative p-value difference of `1e-10`.

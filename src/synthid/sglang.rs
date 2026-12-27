@@ -134,7 +134,7 @@ impl SglangSynthIdContextPolicy {
     }
 }
 
-pub(crate) fn synthid_score(context_hash: i64, token_id: u32, keys: &[i64]) -> f64 {
+pub(crate) fn score(context_hash: i64, token_id: u32, keys: &[i64]) -> f64 {
     keys.iter()
         .filter(|&&key| compute_g_value(context_hash, token_id, key))
         .count() as f64
@@ -208,7 +208,7 @@ mod tests {
 
     fn references() -> Vec<serde_json::Value> {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/tokens/sglang/1.0.1/synthid.json"
+            "../../tests/fixtures/tokens/sglang/1.0.1/synthid.json"
         ))
         .unwrap();
         let cases = fixture["references"].as_array().unwrap();

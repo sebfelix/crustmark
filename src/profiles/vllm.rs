@@ -4,6 +4,9 @@ use super::ResolveError;
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 pub enum VllmRelease {
+    #[strum(serialize = "pr-70164-b5e5b3b")]
+    /// Unreleased SynthID-Text snapshot from vLLM PR #70164.
+    Pr70164B5e5b3b,
     #[strum(serialize = "0.30.0")]
     /// vLLM 0.30.0.
     V0_30_0,
@@ -34,6 +37,7 @@ impl VllmRelease {
             Self::V0_33_0 => "4ba787ec9959e566d3b587a796dff07673324da5",
             Self::V0_34_0 => "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca",
             Self::V0_35_0 => "4cc0dd4cb95e7cbe783e2532778520cfda95b914",
+            Self::Pr70164B5e5b3b => "b5e5b3bde122d857a444c9841206c96e9bbc8a51",
         }
     }
 }
@@ -87,6 +91,21 @@ pub enum VllmAlgorithm {
         /// Whether to score each distinct context only once.
         deduplicate_contexts: bool,
     },
+
+    #[strum(serialize = "synthid_text")]
+    /// SynthID-Text tournament watermarking.
+    SynthIdText {
+        /// Pseudorandom function used during generation.
+        prf: VllmPrf,
+        /// Master key from which the detector derives the SynthID-Text key.
+        key: u64,
+        /// Tournament depth (1–32). vLLM defaults to 30.
+        depth: u8,
+        /// Number of preceding token IDs used as context. Must be positive.
+        context_width: usize,
+        /// Whether to score each distinct context only once.
+        deduplicate_contexts: bool,
+    },
 }
 
 // Keep watermark keys out of logs, including pretty-printed diagnostics.
@@ -119,6 +138,20 @@ impl std::fmt::Debug for VllmAlgorithm {
                 .field("context_width", context_width)
                 .field("deduplicate_contexts", deduplicate_contexts)
                 .finish(),
+            Self::SynthIdText {
+                prf,
+                depth,
+                context_width,
+                deduplicate_contexts,
+                ..
+            } => f
+                .debug_struct("SynthIdText")
+                .field("prf", prf)
+                .field("key", &"[REDACTED]")
+                .field("depth", depth)
+                .field("context_width", context_width)
+                .field("deduplicate_contexts", deduplicate_contexts)
+                .finish(),
         }
     }
 }
@@ -140,6 +173,8 @@ pub enum VllmSchemeId {
     GumbelPhiloxV1,
     /// Dual-key Gumbel-max with the Philox PRF.
     DualKeyGumbelPhiloxV1,
+    /// SynthID-Text with domain-separated Philox g-bits.
+    SynthIdTextPhiloxV1,
 }
 
 /// Settings needed to match a vLLM watermarking deployment.
@@ -173,6 +208,14 @@ impl VllmProfile {
                     prf: VllmPrf::Philox,
                     ..
                 } => Ok(VllmSchemeId::DualKeyGumbelPhiloxV1),
+                VllmAlgorithm::SynthIdText { .. } => Err(ResolveError::UnsupportedProfile),
+            },
+            VllmRelease::Pr70164B5e5b3b => match &self.algorithm {
+                VllmAlgorithm::SynthIdText {
+                    prf: VllmPrf::Philox,
+                    ..
+                } => Ok(VllmSchemeId::SynthIdTextPhiloxV1),
+                _ => Err(ResolveError::UnsupportedProfile),
             },
         }
     }
@@ -182,24 +225,38 @@ impl VllmProfile {
 mod tests {
     use super::*;
 
+    const GUMBEL: VllmAlgorithm = VllmAlgorithm::Gumbel {
+        prf: VllmPrf::Philox,
+        key: 42,
+        context_width: 2,
+        deduplicate_contexts: true,
+    };
+
+    const SYNTHID: VllmAlgorithm = VllmAlgorithm::SynthIdText {
+        prf: VllmPrf::Philox,
+        key: 42,
+        depth: 30,
+        context_width: 4,
+        deduplicate_contexts: true,
+    };
+
+    fn dual_key_gumbel(alpha: f64) -> VllmAlgorithm {
+        VllmAlgorithm::DualKeyGumbel {
+            prf: VllmPrf::Philox,
+            key: 42,
+            alpha,
+            context_width: 2,
+            deduplicate_contexts: true,
+        }
+    }
+
     #[test]
     fn formatting_redacts_keys() {
-        let gumbel = VllmAlgorithm::Gumbel {
-            prf: VllmPrf::Philox,
-            key: 42,
-            context_width: 2,
-            deduplicate_contexts: true,
-        };
-        let dual = VllmAlgorithm::DualKeyGumbel {
-            prf: VllmPrf::Philox,
-            key: 42,
-            alpha: 0.1,
-            context_width: 2,
-            deduplicate_contexts: true,
-        };
-        assert_eq!(gumbel.to_string(), "gumbel");
+        let dual = dual_key_gumbel(0.1);
+        assert_eq!(SYNTHID.to_string(), "synthid_text");
+        assert_eq!(GUMBEL.to_string(), "gumbel");
         assert_eq!(dual.to_string(), "dual_key_gumbel");
-        for algorithm in [gumbel, dual] {
+        for algorithm in [GUMBEL, dual, SYNTHID] {
             for debug in [format!("{algorithm:?}"), format!("{algorithm:#?}")] {
                 assert!(debug.contains("[REDACTED]"));
                 assert!(!debug.contains("42") && !debug.contains("43"));
@@ -207,34 +264,65 @@ mod tests {
         }
     }
 
+    const GUMBEL_ONLY_RELEASES: [VllmRelease; 6] = [
+        VllmRelease::V0_30_0,
+        VllmRelease::V0_31_0,
+        VllmRelease::V0_32_0,
+        VllmRelease::V0_33_0,
+        VllmRelease::V0_34_0,
+        VllmRelease::V0_35_0,
+    ];
+
+    fn resolve_vllm(
+        release: VllmRelease,
+        algorithm: VllmAlgorithm,
+    ) -> Result<VllmSchemeId, ResolveError> {
+        VllmProfile {
+            release,
+            algorithm,
+            threshold: 0.01,
+        }
+        .resolve()
+    }
+
     #[test]
     fn dual_key_gumbel_resolves_across_releases() {
-        for release in [
-            VllmRelease::V0_30_0,
-            VllmRelease::V0_31_0,
-            VllmRelease::V0_32_0,
-            VllmRelease::V0_33_0,
-            VllmRelease::V0_34_0,
-            VllmRelease::V0_35_0,
-        ] {
+        for release in GUMBEL_ONLY_RELEASES {
             for alpha in [0.0, 0.1, 0.2, 0.5, 0.8, 1.0] {
-                let profile = VllmProfile {
-                    release,
-                    algorithm: VllmAlgorithm::DualKeyGumbel {
-                        prf: VllmPrf::Philox,
-                        key: 42,
-                        alpha,
-                        context_width: 2,
-                        deduplicate_contexts: true,
-                    },
-                    threshold: 0.01,
-                };
                 assert_eq!(
-                    profile.resolve(),
+                    resolve_vllm(release, dual_key_gumbel(alpha)),
                     Ok(VllmSchemeId::DualKeyGumbelPhiloxV1),
                     "vLLM {release}, alpha={alpha}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn synthid_snapshot_only_supports_synthid() {
+        let snapshot = VllmRelease::Pr70164B5e5b3b;
+        assert_eq!(
+            resolve_vllm(snapshot, SYNTHID),
+            Ok(VllmSchemeId::SynthIdTextPhiloxV1)
+        );
+        for algorithm in [GUMBEL, dual_key_gumbel(0.1)] {
+            let name = algorithm.to_string();
+            assert_eq!(
+                resolve_vllm(snapshot, algorithm),
+                Err(ResolveError::UnsupportedProfile),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn gumbel_only_releases_reject_synthid() {
+        for release in GUMBEL_ONLY_RELEASES {
+            assert_eq!(
+                resolve_vllm(release, SYNTHID),
+                Err(ResolveError::UnsupportedProfile),
+                "vLLM {release}"
+            );
         }
     }
 }

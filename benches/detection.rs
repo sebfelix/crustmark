@@ -23,9 +23,9 @@ fn qwen_token_ids() -> Vec<u32> {
     serde_json::from_value(reference["in"]["token_ids"].clone()).unwrap()
 }
 
-fn vllm_profile(algorithm: VllmAlgorithm) -> Profile {
+fn vllm_profile(release: VllmRelease, algorithm: VllmAlgorithm) -> Profile {
     Profile::Vllm(VllmProfile {
-        release: VllmRelease::V0_35_0,
+        release,
         algorithm,
         threshold: 0.01,
     })
@@ -51,22 +51,41 @@ fn bench_detection(c: &mut Criterion) {
     let profiles = [
         (
             "vllm_gumbel",
-            vllm_profile(VllmAlgorithm::Gumbel {
-                prf: VllmPrf::Philox,
-                key: 42,
-                context_width: 4,
-                deduplicate_contexts: true,
-            }),
+            vllm_profile(
+                VllmRelease::V0_35_0,
+                VllmAlgorithm::Gumbel {
+                    prf: VllmPrf::Philox,
+                    key: 42,
+                    context_width: 4,
+                    deduplicate_contexts: true,
+                },
+            ),
         ),
         (
             "vllm_dual_key_gumbel",
-            vllm_profile(VllmAlgorithm::DualKeyGumbel {
-                prf: VllmPrf::Philox,
-                key: 42,
-                context_width: 4,
-                deduplicate_contexts: true,
-                alpha: 0.1,
-            }),
+            vllm_profile(
+                VllmRelease::V0_35_0,
+                VllmAlgorithm::DualKeyGumbel {
+                    prf: VllmPrf::Philox,
+                    key: 42,
+                    context_width: 4,
+                    deduplicate_contexts: true,
+                    alpha: 0.1,
+                },
+            ),
+        ),
+        (
+            "vllm_synthid_text",
+            vllm_profile(
+                VllmRelease::Pr70164B5e5b3b,
+                VllmAlgorithm::SynthIdText {
+                    prf: VllmPrf::Philox,
+                    key: 42,
+                    depth: 30,
+                    context_width: 4,
+                    deduplicate_contexts: true,
+                },
+            ),
         ),
         (
             "sglang_gumbel",

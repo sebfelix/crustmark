@@ -1,14 +1,14 @@
 mod tensorrt_llm;
 
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
-use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
+use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1, SynthIdTextPhiloxV1};
 use crate::context::{SglangGumbelContextPolicy, VllmContextPolicy};
 use crate::key_derivation::{
-    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
+    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, SYNTHID_TEXT_DOMAIN, derive_domain_key,
 };
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
-use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
+use crate::synthid::sglang::{SglangSynthIdContextPolicy, compute_hash_iv};
 use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError, prf::vllm::philox_word};
 use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
@@ -18,8 +18,9 @@ use tensorrt_llm::TensorRtLlmDetector;
 pub struct Detection {
     /// Number of tokens included in the score after context deduplication.
     pub num_scored_tokens: usize,
-    /// Sum of the per-token scores. SynthID counts the ones across all
-    /// keys at scored positions. vLLM dual-key Gumbel-max weights each
+    /// Sum of the per-token scores. SGLang SynthID counts set bits across keys.
+    /// vLLM SynthID-Text counts set bits across tournament layers.
+    /// vLLM dual-key Gumbel-max weights each
     /// token's two scores by `1 - alpha` and `alpha` before summing.
     /// TensorRT-LLM dual-key Gumbel returns the primary sum or the mean
     /// of both sums, according to which test gives the smaller p-value.
@@ -30,8 +31,8 @@ pub struct Detection {
     /// and variance. Crustmark uses the same approximation.
     /// TensorRT-LLM dual-key Gumbel applies a Bonferroni correction for two tests.
     /// For SynthID, Crustmark uses a one-sided binomial test assuming
-    /// independent fair bits. Only the first eligible occurrence of each
-    /// n-gram contributes to the score and trial count.
+    /// independent fair bits. Each scored token contributes one trial per
+    /// key for SGLang or one trial per tournament layer for vLLM.
     pub p_value: f64,
     /// TensorRT-LLM requires a p-value strictly below the threshold.
     /// vLLM and SGLang also accept equality.
@@ -65,6 +66,11 @@ enum VllmDetectorKind {
         key_a: u64,
         key_b: u64,
         alpha: f64,
+        context: VllmContextPolicy,
+    },
+    SynthIdText {
+        key: u64,
+        depth: u8,
         context: VllmContextPolicy,
     },
 }
@@ -101,6 +107,11 @@ impl DetectorKind {
                 context.validate()?;
                 ConfigParameter::Alpha.validate_probability(*alpha)?;
             }
+            Self::Vllm(VllmDetectorKind::SynthIdText { depth, context, .. }) => {
+                context.validate()?;
+                ConfigParameter::Depth.validate_range(usize::from(*depth), 1, 32)?;
+            }
+
             // SGLang algorithms
             Self::Sglang(SglangDetectorKind::Gumbel { context, .. }) => {
                 context.validate()?;
@@ -189,6 +200,7 @@ impl WatermarkDetector {
     /// and `context_history_size` in `1..=2048`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
+    /// vLLM SynthID-Text requires a tournament `depth` in `1..=32`.
     /// TensorRT-LLM requires `context_width` in `1..=64` and a positive or unlimited history.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
@@ -232,6 +244,23 @@ impl WatermarkDetector {
                 key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, *key),
                 key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, *key),
                 alpha: *alpha,
+                context: VllmContextPolicy {
+                    context_width: *context_width,
+                    deduplicate_contexts: *deduplicate_contexts,
+                },
+            },
+            (
+                SynthIdTextPhiloxV1,
+                VllmAlgorithm::SynthIdText {
+                    key,
+                    depth,
+                    context_width,
+                    deduplicate_contexts,
+                    ..
+                },
+            ) => VllmDetectorKind::SynthIdText {
+                key: derive_domain_key(SYNTHID_TEXT_DOMAIN, *key),
+                depth: *depth,
                 context: VllmContextPolicy {
                     context_width: *context_width,
                     deduplicate_contexts: *deduplicate_contexts,
@@ -335,6 +364,23 @@ impl WatermarkDetector {
                 });
                 (count, score, vllm_dual_key_p_value(*alpha, score, count))
             }
+            DetectorKind::Vllm(VllmDetectorKind::SynthIdText {
+                key,
+                depth,
+                context,
+            }) => {
+                let tokens = context.prepare_inputs(token_ids);
+                let windows = context.windows(&tokens);
+
+                let (count, score) = accumulate_scores(windows, |context, token| {
+                    crate::synthid::vllm::score(*key, *depth, context, token as u32)
+                });
+                (
+                    count,
+                    score,
+                    binomial_survival(score as usize, count * usize::from(*depth)),
+                )
+            }
 
             // SGLang
             DetectorKind::Sglang(SglangDetectorKind::Gumbel { key, context }) => {
@@ -376,7 +422,7 @@ impl WatermarkDetector {
                 let tokens = context.prepare_inputs(token_ids);
                 let windows = context.scored_windows(&tokens, *hash_iv);
                 let (count, score) = accumulate_scores(windows, |context_hash, token| {
-                    crate::synthid::synthid_score(context_hash, token, keys)
+                    crate::synthid::sglang::score(context_hash, token, keys)
                 });
                 (
                     count,
@@ -411,7 +457,7 @@ impl WatermarkDetector {
     /// With an empty prompt, scoring starts after a full context window.
     /// Both SGLang Gumbel variants score each distinct context once, up to `max_contexts`.
     ///
-    /// SGLang SynthID and both vLLM schemes ignore the prompt and return the same result as
+    /// SGLang SynthID and all vLLM schemes ignore the prompt and return the same result as
     /// [`Self::detect`]. If no tokens are scored, the p-value is 1.
     ///
     /// # Examples
@@ -462,7 +508,32 @@ mod tests {
     use crate::{SglangPrf, SglangRelease, VllmPrf, VllmProfile, VllmRelease};
 
     #[test]
-    fn synthid_rejects_invalid_settings() {
+    fn vllm_synthid_rejects_invalid_depth() {
+        for depth in [0, 33] {
+            let profile = Profile::Vllm(VllmProfile {
+                release: VllmRelease::Pr70164B5e5b3b,
+                algorithm: VllmAlgorithm::SynthIdText {
+                    prf: VllmPrf::Philox,
+                    key: 42,
+                    depth,
+                    context_width: 4,
+                    deduplicate_contexts: true,
+                },
+                threshold: 0.01,
+            });
+            assert_eq!(
+                WatermarkDetector::from_profile(&profile).err(),
+                Some(BuildError::Config(ConfigError::OutOfRange {
+                    parameter: ConfigParameter::Depth,
+                    min: 1,
+                    max: 32,
+                }))
+            );
+        }
+    }
+
+    #[test]
+    fn sglang_synthid_rejects_invalid_settings() {
         let key_count = ConfigError::OutOfRange {
             parameter: ConfigParameter::NumKeys,
             min: 1,

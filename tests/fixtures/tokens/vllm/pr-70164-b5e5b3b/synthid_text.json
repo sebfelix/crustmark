@@ -1,0 +1,224 @@
+{
+  "engine": "vllm",
+  "version": "pr-70164-b5e5b3b",
+  "commit": "b5e5b3bde122d857a444c9841206c96e9bbc8a51",
+  "algorithm": "synthid_text",
+  "references": [
+    {
+      "name": "synthid-text-philox-key42-cw4",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 30,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [46, 42, 38, 34, 40, 86, 36, 46, 24, 17, 76, 2, 26, 82, 82, 32, 49, 70, 5, 101, 121, 22, 50, 35, 116, 69, 40, 69, 118, 36, 103, 72, 55, 98, 62, 97, 61, 25, 10, 81, 119, 119, 115, 51, 124, 120, 102, 120, 84, 34, 30, 86, 100, 18, 88, 95, 80, 1, 90, 79, 99, 99, 60, 48]
+      },
+      "out": {
+        "score": 1286.0,
+        "p_value": 3.410631298145981e-51,
+        "num_scored_tokens": 64,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "wrong_key_43",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "depth": 30,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [46, 42, 38, 34, 40, 86, 36, 46, 24, 17, 76, 2, 26, 82, 82, 32, 49, 70, 5, 101, 121, 22, 50, 35, 116, 69, 40, 69, 118, 36, 103, 72, 55, 98, 62, 97, 61, 25, 10, 81, 119, 119, 115, 51, 124, 120, 102, 120, 84, 34, 30, 86, 100, 18, 88, 95, 80, 1, 90, 79, 99, 99, 60, 48]
+      },
+      "out": {
+        "score": 1013.0,
+        "p_value": 0.00826992794499599,
+        "num_scored_tokens": 64,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "wrong_key_44",
+      "in": {
+        "prf": "philox",
+        "key": 44,
+        "depth": 30,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [46, 42, 38, 34, 40, 86, 36, 46, 24, 17, 76, 2, 26, 82, 82, 32, 49, 70, 5, 101, 121, 22, 50, 35, 116, 69, 40, 69, 118, 36, 103, 72, 55, 98, 62, 97, 61, 25, 10, 81, 119, 119, 115, 51, 124, 120, 102, 120, 84, 34, 30, 86, 100, 18, 88, 95, 80, 1, 90, 79, 99, 99, 60, 48]
+      },
+      "out": {
+        "score": 985.0,
+        "p_value": 0.13172392259876722,
+        "num_scored_tokens": 64,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "empty",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 30,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": []
+      },
+      "out": {
+        "score": 0.0,
+        "p_value": 1.0,
+        "num_scored_tokens": 0,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "repeated_deduplicated",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 1,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [7, 7, 7, 7, 7, 7, 7]
+      },
+      "out": {
+        "score": 4.0,
+        "p_value": 0.18750000000000017,
+        "num_scored_tokens": 5,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "repeated_all_scored",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 1,
+        "deduplicate_contexts": false,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [7, 7, 7, 7, 7, 7, 7]
+      },
+      "out": {
+        "score": 6.0,
+        "p_value": 0.06250000000000003,
+        "num_scored_tokens": 7,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "width_one_zero_key",
+      "in": {
+        "prf": "philox",
+        "key": 0,
+        "depth": 8,
+        "deduplicate_contexts": true,
+        "context_width": 1,
+        "p_value_threshold": 0.01,
+        "token_ids": [0, 1, 0, 2, 0, 3]
+      },
+      "out": {
+        "score": 19.0,
+        "p_value": 0.18854279373772279,
+        "num_scored_tokens": 4,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "max_key_width_five",
+      "in": {
+        "prf": "philox",
+        "key": 18446744073709551615,
+        "depth": 30,
+        "deduplicate_contexts": true,
+        "context_width": 5,
+        "p_value_threshold": 0.01,
+        "token_ids": [7, 11, 13, 17, 19, 23, 29]
+      },
+      "out": {
+        "score": 113.0,
+        "p_value": 0.15030522307336855,
+        "num_scored_tokens": 7,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "depth_1",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 1,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [10]
+      },
+      "out": {
+        "score": 1.0,
+        "p_value": 0.5,
+        "num_scored_tokens": 1,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "depth_16",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 16,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [10]
+      },
+      "out": {
+        "score": 9.0,
+        "p_value": 0.40180969238281194,
+        "num_scored_tokens": 1,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "depth_31",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 31,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [10]
+      },
+      "out": {
+        "score": 16.0,
+        "p_value": 0.49999999999999795,
+        "num_scored_tokens": 1,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "depth_32",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "depth": 32,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "p_value_threshold": 0.01,
+        "token_ids": [10]
+      },
+      "out": {
+        "score": 17.0,
+        "p_value": 0.4300250329542873,
+        "num_scored_tokens": 1,
+        "is_watermarked": false
+      }
+    }
+  ]
+}
