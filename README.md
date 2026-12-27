@@ -1,6 +1,6 @@
 # Crustmark 🦀
 
-Crustmark detects watermarks in token IDs or text from three inference engines.
+Crustmark detects watermarks in token IDs or text from vLLM, SGLang, TensorRT-LLM and Hugging Face Transformers.
 
 | Engine | Verified releases | Algorithms | PRF |
 | --- | --- | --- | --- |
@@ -8,6 +8,7 @@ Crustmark detects watermarks in token IDs or text from three inference engines.
 | SGLang | 0.5.22, 0.5.23, 1.0.0, 1.0.1 | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
 | SGLang | 1.0.1 | SynthID (`synthid`) | SynthID 64-bit hash |
 | TensorRT-LLM | 1.4.0rc7 (release candidate) | Gumbel and dual-key Gumbel | Philox |
+| Transformers | 5.23.0–5.27.1 | Red-Green (`lefthash`, `selfhash`) | PyTorch CPU MT19937 |
 
 See the [compatibility matrix](docs/compatibility.md) for verified releases and numerical tolerances.
 
@@ -203,6 +204,52 @@ Use `detect` when the prompt is unknown. An explicitly empty prompt passed to
 `detect_with_prompt` enables padding. The `All` policy always skips the first
 `context_width` completion positions. See [TensorRT-LLM compatibility](docs/compatibility.md#tensorrt-llm).
 
+## Detect a Red-Green watermark in Transformers token IDs
+
+Use the model's `vocab_size`, the generation key and the same seeding scheme,
+context width and greenlist ratio used during generation. The supported
+permutation matches **PyTorch CPU**. CUDA produces different greenlists.
+Pass only the completion. The detector ignores separately supplied prompts.
+
+This example reproduces the [leading BOS reference](tests/fixtures/tokens/transformers/5.27.1/red_green.json)
+with a small test vocabulary. Convert the Transformers z-threshold once with
+`p_value_from_z_score`. The detector uses a strict `p_value < threshold` comparison.
+
+```rust
+use crustmark::{
+    DetectionDetails, Profile, TransformersAlgorithm, TransformersPrf, TransformersProfile,
+    TransformersRelease, TransformersSeedingScheme, WatermarkDetector, p_value_from_z_score,
+};
+
+let profile = Profile::Transformers(TransformersProfile {
+    release: TransformersRelease::V5_27_1,
+    algorithm: TransformersAlgorithm::RedGreen {
+        prf: TransformersPrf::TorchCpuMt19937,
+        seeding_scheme: TransformersSeedingScheme::LeftHash,
+        hashing_key: 15_485_863,
+        vocab_size: 128,
+        greenlist_ratio: 0.25,
+        context_width: 1,
+        ignore_repeated_ngrams: false,
+        bos_token_id: Some(1),
+    },
+    threshold: p_value_from_z_score(3.0),
+});
+
+let detector = WatermarkDetector::from_profile(&profile).unwrap();
+let result = detector.detect(&[1, 7, 11, 13, 7, 11, 17, 0, 127]);
+assert_eq!(result.num_scored_tokens, 7);
+assert!(!result.is_watermarked);
+assert!(matches!(result.details, Some(DetectionDetails::RedGreen {
+    num_green_tokens: 2, green_fraction: Some(fraction), ..
+}) if fraction == 2.0 / 7.0));
+```
+
+`result.score` is the z-score. For `TransformersSeedingScheme::SelfHash`,
+reuse the detector across completions to build its lookup table only once.
+See [Transformers compatibility](docs/compatibility.md#transformers) for
+window sizes, repeated n-grams and short inputs.
+
 ## Detect a watermark in text
 
 Use `TextDetector::detect_text` with the same tokenizer and revision used for generation.
@@ -214,14 +261,14 @@ text can omit a terminal token or change token boundaries.
 
 ## Benchmarks
 
-Run all 35 [Criterion benchmarks](benches/detection.rs) from the repository root.
+Run all 63 [Criterion benchmarks](benches/detection.rs) from the repository root.
 The suite uses stored token IDs and requires no tokenizer or model download.
 
 ```sh
 cargo bench --locked --no-default-features --bench detection
 ```
 
-To run only the five Qwen cases, append `-- qwen` to the command.
+Append `-- qwen` for the nine Qwen cases or `-- transformers` for both Red-Green profiles.
 Open `target/criterion/report/index.html` to explore the results.
 
 | Scenario | Input tokens | Input sequence |
@@ -231,8 +278,10 @@ Open `target/criterion/report/index.html` to explore the results.
 | `qwen` | 400 | The unmarked essay from the [Qwen3-0.6B fixture](tests/fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json) |
 
 Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0,
-SGLang 1.0.1 and TensorRT-LLM 1.4.0rc7, plus SGLang SynthID with eight keys. Criterion times one `WatermarkDetector::detect` call without a
-prompt. Detector construction, JSON parsing and input preparation happen
+SGLang 1.0.1 and TensorRT-LLM 1.4.0rc7, plus SGLang SynthID with eight keys
+and Transformers 5.27.1 with LeftHash and SelfHash. Criterion times one
+`WatermarkDetector::detect` call without a prompt. Detector construction
+(including the SelfHash table), JSON parsing and input generation happen
 outside the timed loop.
 
 Throughput counts all input tokens, including those skipped during scoring.
@@ -241,6 +290,9 @@ For `repeated`, vLLM scores 20 positions including four with padding.
 SGLang Gumbel and TensorRT-LLM use the first four tokens as context only and score 16 positions.
 SynthID starts with four zeros and retains 1,024 context hashes. The first
 input token is zero, so the first two positions share the same context.
+Transformers uses a vocabulary of 151,936 entries and a greenlist ratio of
+0.25. It scores each distinct n-gram once. With a context width of four,
+LeftHash deduplicates five-token windows and SelfHash four-token windows.
 
 CI compiles the benchmarks without running them. For performance comparisons,
 run both revisions on the same machine under similar load.
