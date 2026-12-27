@@ -22,6 +22,9 @@ pub enum VllmRelease {
     #[strum(serialize = "0.35.0")]
     /// vLLM 0.35.0.
     V0_35_0,
+    #[strum(serialize = "0.36.0")]
+    /// vLLM 0.36.0.
+    V0_36_0,
 }
 
 impl VllmRelease {
@@ -34,6 +37,7 @@ impl VllmRelease {
             Self::V0_33_0 => "4ba787ec9959e566d3b587a796dff07673324da5",
             Self::V0_34_0 => "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca",
             Self::V0_35_0 => "4cc0dd4cb95e7cbe783e2532778520cfda95b914",
+            Self::V0_36_0 => "770a0d5eab903ce8c34f7fd24334cb190dabae94",
         }
     }
 }
@@ -80,7 +84,7 @@ pub enum VllmAlgorithm {
         key: u64,
         /// Weight of key B in `0.0..=1.0`. Key A receives `1 - alpha`.
         /// The vLLM detector defaults to 0.2 in 0.30.0–0.31.0 and 0.1 in
-        /// 0.32.0–0.35.0. Crustmark requires an explicit value.
+        /// 0.32.0–0.36.0. Crustmark requires an explicit value.
         alpha: f64,
         /// Number of preceding token IDs used as context. Must be positive.
         context_width: usize,
@@ -164,7 +168,8 @@ impl VllmProfile {
             | VllmRelease::V0_32_0
             | VllmRelease::V0_33_0
             | VllmRelease::V0_34_0
-            | VllmRelease::V0_35_0 => match &self.algorithm {
+            | VllmRelease::V0_35_0
+            | VllmRelease::V0_36_0 => match &self.algorithm {
                 VllmAlgorithm::Gumbel {
                     prf: VllmPrf::Philox,
                     ..
@@ -216,6 +221,7 @@ mod tests {
             VllmRelease::V0_33_0,
             VllmRelease::V0_34_0,
             VllmRelease::V0_35_0,
+            VllmRelease::V0_36_0,
         ] {
             for alpha in [0.0, 0.1, 0.2, 0.5, 0.8, 1.0] {
                 let profile = VllmProfile {

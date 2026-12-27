@@ -51,12 +51,14 @@ const VLLM_FIXTURES: &[ExpectedFixture] = &[
     ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_33_0),
     ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_34_0),
     ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_35_0),
+    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_36_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_30_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_31_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_32_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_33_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_34_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_35_0),
+    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_36_0),
 ];
 
 fn assert_eq_rel(case: &str, field: &str, left: f64, right: f64, rel_tolerance: f64) {
