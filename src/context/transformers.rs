@@ -1,5 +1,7 @@
 use crate::TransformersSeedingScheme;
 
+use std::collections::HashSet;
+
 /// Controls input preparation and n-gram selection for Transformers detection.
 pub(crate) struct TransformersContextPolicy {
     /// N-gram width excluding the target for LeftHash and including it for SelfHash.
@@ -28,12 +30,19 @@ impl TransformersContextPolicy {
     ///
     /// The last token is always the target. LeftHash seeds from the token
     /// immediately before it. SelfHash seeds from the entire window.
+    ///
+    /// With `ignore_repeated_ngrams` enabled, only the first occurrence of
+    /// each complete window (including its target) is yielded per call.
     pub(crate) fn windows<'a>(&self, tokens: &'a [u32]) -> impl Iterator<Item = &'a [u32]> {
         let window_size = match self.seeding_scheme {
             TransformersSeedingScheme::LeftHash => self.context_width + 1,
             TransformersSeedingScheme::SelfHash => self.context_width,
         };
-        tokens.windows(window_size)
+
+        let mut seen = HashSet::new();
+        tokens
+            .windows(window_size)
+            .filter(move |window| !self.ignore_repeated_ngrams || seen.insert(*window))
     }
 }
 
@@ -109,5 +118,36 @@ mod tests {
         };
         let windows: Vec<_> = policy.windows(&[7, 7, 11]).collect();
         assert_eq!(windows, [[7], [7], [11]]);
+    }
+
+    #[test]
+    fn lefthash_keeps_repeated_windows_by_default() {
+        let policy = policy(None);
+        let windows: Vec<_> = policy.windows(&[10, 20, 10, 20]).collect();
+        assert_eq!(windows, [[10, 20], [20, 10], [10, 20]]);
+    }
+
+    #[test]
+    fn lefthash_deduplicates_complete_windows_in_first_seen_order() {
+        let policy = TransformersContextPolicy {
+            ignore_repeated_ngrams: true,
+            ..policy(None)
+        };
+        let tokens = [10, 20, 10, 20, 10, 30, 20];
+        let windows: Vec<_> = policy.windows(&tokens).collect();
+        assert_eq!(windows, [[10, 20], [20, 10], [10, 30], [30, 20]]);
+    }
+
+    #[test]
+    fn selfhash_deduplicates_only_within_each_input() {
+        let policy = TransformersContextPolicy {
+            seeding_scheme: TransformersSeedingScheme::SelfHash,
+            ignore_repeated_ngrams: true,
+            ..policy(None)
+        };
+        let first: Vec<_> = policy.windows(&[7, 11, 7]).collect();
+        let second: Vec<_> = policy.windows(&[11, 7, 11]).collect();
+        assert_eq!(first, [[7], [11]]);
+        assert_eq!(second, [[11], [7]]);
     }
 }
