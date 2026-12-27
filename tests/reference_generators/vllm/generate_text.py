@@ -1,4 +1,4 @@
-"""Generate one vLLM Gumbel or dual-key Gumbel text reference.
+"""Generate one vLLM Gumbel, dual-key Gumbel or SynthID-Text reference.
 
 Run with a Python environment containing vLLM, Transformers, and the model weights.
 For example:
@@ -17,7 +17,6 @@ import re
 import sys
 from pathlib import Path
 
-
 PROMPT = (
     "Write an informative, self-contained essay about how public libraries help "
     "people learn new skills. Use plain English, several paragraphs, and concrete "
@@ -34,7 +33,10 @@ def arguments():
     parser.add_argument("--model-path", type=Path, help="Use a local snapshot of that repo")
     parser.add_argument("--revision", default=REVISION, help="Pinned model/tokenizer commit")
     parser.add_argument("--watermarking", choices=("on", "off"), required=True)
-    parser.add_argument("--algorithm", choices=("gumbel", "dual_key_gumbel"), default="gumbel")
+    parser.add_argument(
+        "--algorithm", choices=("gumbel", "dual_key_gumbel", "synthid_text"), default="gumbel"
+    )
+    parser.add_argument("--depth", type=int, help="Tournament depth for synthid_text (default 30)")
     parser.add_argument("--alpha", type=float, help="Weight of key B for dual_key_gumbel")
     parser.add_argument("--output", type=Path, required=True, help="Write one reference JSON here")
     parser.add_argument("--min-tokens", type=int, default=220)
@@ -45,6 +47,13 @@ def arguments():
             parser.error("dual_key_gumbel requires --alpha in [0, 1]")
     elif args.alpha is not None:
         parser.error("--alpha requires --algorithm dual_key_gumbel")
+    if args.algorithm == "synthid_text":
+        if args.depth is None:
+            args.depth = 30
+        if not 1 <= args.depth <= 32:
+            parser.error("synthid_text requires --depth in [1, 32]")
+    elif args.depth is not None:
+        parser.error("--depth requires --algorithm synthid_text")
     return args
 
 
@@ -93,6 +102,11 @@ def main():
     if args.algorithm == "dual_key_gumbel":
         detector_type = DualKeyGumbelWatermarkDetector
         options["alpha"] = args.alpha
+    elif args.algorithm == "synthid_text":
+        from vllm.v1.watermarking.synthid_text import SynthIDTextWatermarkDetector
+
+        detector_type = SynthIDTextWatermarkDetector
+        options["depth"] = args.depth
     detection_options = {
         **options,
         "deduplicate_contexts": True,
@@ -135,7 +149,11 @@ def main():
     if full_ids[: len(content_ids)] != content_ids:
         raise ValueError("Visible text does not re-encode to the generated token IDs")
     terminal_ids = full_ids[len(content_ids) :]
-    detector = detector_type(key=42, **detection_options)
+    # SynthID-Text uses Philox internally and has no prf constructor argument.
+    detector_args = detection_options.copy()
+    if args.algorithm == "synthid_text":
+        del detector_args["prf"]
+    detector = detector_type(key=42, **detector_args)
     reference = {
         "name": f"generated_{'watermarked' if watermarking else 'unmarked'}_essay",
         "generation": {
@@ -165,7 +183,7 @@ def main():
         "out": detection_json(detector.detect(content_ids)),
     }
     if watermarking:
-        wrong_key_detector = detector_type(key=43, **detection_options)
+        wrong_key_detector = detector_type(key=43, **detector_args)
         reference["alternate_detections"] = [
             {
                 "name": "wrong_key_43",

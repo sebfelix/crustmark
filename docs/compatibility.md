@@ -43,6 +43,9 @@ The [generator](../tests/fixtures/tokens/vllm/README.md#experimental-synthid-tex
 The reference test requires an exact match for the token count, score and detection decision, and a relative tolerance of `1e-10` for the p-value.
 vLLM derives a Philox key from SHA-256 of `b"synthid_text"` followed by the configured key as eight big-endian bytes.
 The detector counts the set bits among the low `depth` bits of each Philox word and calculates the upper tail of a binomial distribution with `depth × scored tokens` trials.
+The [Qwen3-0.6B text references](../tests/fixtures/text/vllm/README.md#experimental-synthid-text)
+cover marked and unmarked generation at depth 30, detection with a wrong key
+and re-encoding with the pinned tokenizer.
 Release compatibility must be checked against the merged code and the first released version before adding it to the stable matrix.
 
 ## SGLang
