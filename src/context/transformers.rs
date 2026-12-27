@@ -31,9 +31,18 @@ impl TransformersContextPolicy {
     /// The last token is always the target. LeftHash seeds from the token
     /// immediately before it. SelfHash seeds from the entire window.
     ///
+    /// Both schemes require more than `context_width` tokens after BOS
+    /// removal. Shorter inputs yield no windows, even if a SelfHash window fits.
+    ///
     /// With `ignore_repeated_ngrams` enabled, only the first occurrence of
     /// each complete window (including its target) is yielded per call.
     pub(crate) fn windows<'a>(&self, tokens: &'a [u32]) -> impl Iterator<Item = &'a [u32]> {
+        let tokens = if tokens.len() <= self.context_width {
+            &[]
+        } else {
+            tokens
+        };
+
         let window_size = match self.seeding_scheme {
             TransformersSeedingScheme::LeftHash => self.context_width + 1,
             TransformersSeedingScheme::SelfHash => self.context_width,
@@ -82,6 +91,34 @@ mod tests {
         let policy = policy(Some(7));
         assert!(policy.prepare_inputs(&[]).is_empty());
         assert!(policy.prepare_inputs(&[7]).is_empty());
+    }
+
+    #[test]
+    fn both_schemes_require_more_than_context_width_tokens_after_bos_removal() {
+        for seeding_scheme in [
+            TransformersSeedingScheme::LeftHash,
+            TransformersSeedingScheme::SelfHash,
+        ] {
+            let policy = TransformersContextPolicy {
+                context_width: 3,
+                seeding_scheme,
+                ..policy(Some(7))
+            };
+            let tokens = policy.prepare_inputs(&[7, 10, 20, 30]);
+            assert_eq!(policy.windows(tokens).next(), None);
+        }
+    }
+
+    #[test]
+    fn minimum_valid_input_keeps_both_selfhash_windows() {
+        let policy = TransformersContextPolicy {
+            context_width: 3,
+            seeding_scheme: TransformersSeedingScheme::SelfHash,
+            ..policy(Some(7))
+        };
+        let tokens = policy.prepare_inputs(&[7, 10, 20, 30, 40]);
+        let windows: Vec<_> = policy.windows(tokens).collect();
+        assert_eq!(windows, [[10, 20, 30], [20, 30, 40]]);
     }
 
     #[test]
