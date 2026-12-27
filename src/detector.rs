@@ -8,7 +8,7 @@ use crate::key_derivation::{
 };
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
-use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
+use crate::synthid::sglang::{SglangSynthIdContextPolicy, compute_hash_iv};
 use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError, prf::vllm::philox_word};
 use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
@@ -136,12 +136,6 @@ impl DetectorKind {
         // 2^24 + 1 = 16_777_217
         let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
         -f64::from(-philox_uniform).ln_1p()
-    }
-
-    fn vllm_synthid_score(key: u64, depth: u8, context: &[i64], token_id: u32) -> f64 {
-        let word = philox_word(key, context, token_id);
-        let layer_bits = word & (u32::MAX >> (32 - depth));
-        f64::from(layer_bits.count_ones())
     }
 
     fn sglang_gumbel_score(key: u64, context_hash: u32, token_id: u32) -> f64 {
@@ -379,7 +373,7 @@ impl WatermarkDetector {
                 let windows = context.windows(&tokens);
 
                 let (count, score) = accumulate_scores(windows, |context, token| {
-                    DetectorKind::vllm_synthid_score(*key, *depth, context, token as u32)
+                    crate::synthid::vllm::score(*key, *depth, context, token as u32)
                 });
                 (
                     count,
@@ -428,7 +422,7 @@ impl WatermarkDetector {
                 let tokens = context.prepare_inputs(token_ids);
                 let windows = context.scored_windows(&tokens, *hash_iv);
                 let (count, score) = accumulate_scores(windows, |context_hash, token| {
-                    crate::synthid::synthid_score(context_hash, token, keys)
+                    crate::synthid::sglang::score(context_hash, token, keys)
                 });
                 (
                     count,
