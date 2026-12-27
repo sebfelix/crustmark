@@ -18,9 +18,63 @@ pub(crate) fn randperm(n: u32, seed: u64) -> Vec<u32> {
     permutation
 }
 
+/// Checks whether `token_id` occurs in the first `greenlist_size` entries of
+/// [`randperm`] without allocating a vocabulary-sized permutation.
+///
+/// Requires `greenlist_size <= vocab_size` and `vocab_size < u32::MAX / 20`.
+/// Tracks only the token's position, using constant space.
+pub(crate) fn is_green(vocab_size: u32, greenlist_size: u32, seed: u64, token_id: u32) -> bool {
+    debug_assert!(greenlist_size <= vocab_size);
+    let mut rng = rand_mt::Mt::new(seed as u32);
+    let mut position = token_id;
+    for i in 0..greenlist_size {
+        // Each swap can draw from the entire unshuffled suffix of the vocabulary.
+        let j = i + rng.next_u32() % (vocab_size - i);
+        // Position i is final after this swap, including when i == j.
+        if position == j {
+            return true;
+        } else if position == i {
+            position = j;
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
-    use super::randperm;
+    use super::{is_green, randperm};
+
+    #[test]
+    fn matches_transformers_cpu_greenlist() {
+        // Transformers 5.27.1, lefthash, key 15485863, preceding token 3.
+        let green = [26, 31, 27, 23, 16, 17, 21, 25];
+        for token in 0..32 {
+            assert_eq!(
+                is_green(32, 8, 46_457_589, token),
+                green.contains(&token),
+                "token {token}"
+            );
+        }
+    }
+
+    #[test]
+    fn greenlist_matches_every_prefix_of_small_permutations() {
+        for seed in (0..32).chain([1 << 40, u64::MAX]) {
+            for n in [1, 2, 5, 11] {
+                let permutation = randperm(n, seed);
+                for size in 0..=n {
+                    let green = &permutation[..size as usize];
+                    for token in 0..n {
+                        assert_eq!(
+                            is_green(n, size, seed, token),
+                            green.contains(&token),
+                            "seed={seed}, n={n}, size={size}, token={token}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     // PyTorch 2.13.0+cpu reference values:
     // torch.randperm(n, generator=torch.Generator(device="cpu").manual_seed(seed))
