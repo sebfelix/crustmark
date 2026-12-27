@@ -62,6 +62,7 @@ pub enum TensorRtLlmAlgorithm {
         /// Pseudorandom function used during generation.
         prf: TensorRtLlmPrf,
         /// Primary watermark key.
+        #[cfg_attr(alef, alef(sensitive))]
         key: u64,
         /// Number of preceding tokens in each context, in `1..=64`.
         context_width: usize,
@@ -76,6 +77,7 @@ pub enum TensorRtLlmAlgorithm {
         /// Pseudorandom function used during generation.
         prf: TensorRtLlmPrf,
         /// Primary watermark key, also used to derive the secondary key.
+        #[cfg_attr(alef, alef(sensitive))]
         key: u64,
         /// Number of preceding tokens in each context, in `1..=64`.
         context_width: usize,

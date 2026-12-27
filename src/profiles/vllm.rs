@@ -64,6 +64,7 @@ pub enum VllmAlgorithm {
         /// Pseudorandom function used during generation.
         prf: VllmPrf,
         /// Watermark key used during generation.
+        #[cfg_attr(alef, alef(sensitive))]
         key: u64,
         /// Number of preceding token IDs used as context. Must be positive.
         context_width: usize,
@@ -77,6 +78,7 @@ pub enum VllmAlgorithm {
         /// Pseudorandom function used during generation.
         prf: VllmPrf,
         /// Master key from which both watermark keys are derived.
+        #[cfg_attr(alef, alef(sensitive))]
         key: u64,
         /// Weight of key B in `0.0..=1.0`. Key A receives `1 - alpha`.
         /// The vLLM detector defaults to 0.2 in 0.30.0–0.31.0 and 0.1 in
