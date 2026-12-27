@@ -1,4 +1,5 @@
 use crate::context::TransformersContextPolicy;
+use crate::prf::torch_cpu::is_green;
 use crate::prf::transformers::{SelfHash, lefthash_seed};
 use crate::{
     ConfigError, ConfigParameter, TransformersAlgorithm, TransformersProfile,
@@ -80,6 +81,31 @@ impl TransformersDetector {
             greenlist_ratio: *greenlist_ratio,
         })
     }
+
+    /// Returns `(num_scored_tokens, num_green_tokens)` after BOS removal and
+    /// optional n-gram deduplication. Each window contributes one target.
+    /// Inputs too short to score yield `(0, 0)`.
+    fn count_tokens(&self, token_ids: &[u32]) -> (usize, usize) {
+        let tokens = self.context.prepare_inputs(token_ids);
+        let mut num_scored_tokens = 0;
+        let mut num_green_tokens = 0;
+
+        for window in self.context.windows(tokens) {
+            let seed = self.seed_generator.seed(window);
+            let target = window
+                .last()
+                .expect("Scored windows always contain a target");
+            num_green_tokens += usize::from(is_green(
+                self.vocab_size,
+                self.greenlist_size,
+                seed,
+                *target,
+            ));
+            num_scored_tokens += 1;
+        }
+
+        (num_scored_tokens, num_green_tokens)
+    }
 }
 
 #[cfg(test)]
@@ -106,6 +132,49 @@ mod tests {
             },
             threshold: 0.01,
         }
+    }
+
+    #[test]
+    fn lefthash_counts_repeated_and_unique_ngrams_like_transformers_5_27_1() {
+        let tokens = [4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 8];
+        for (deduplicate, expected) in [(false, (9, 4)), (true, (5, 2))] {
+            let mut profile = profile(128, 0.25, 3);
+            let TransformersAlgorithm::RedGreen {
+                ignore_repeated_ngrams,
+                bos_token_id,
+                ..
+            } = &mut profile.algorithm;
+            *ignore_repeated_ngrams = deduplicate;
+            *bos_token_id = Some(1);
+            let detector = TransformersDetector::from_profile(&profile).unwrap();
+            assert_eq!(detector.count_tokens(&tokens), expected);
+        }
+    }
+
+    #[test]
+    fn selfhash_counts_after_bos_removal_like_transformers_5_27_1() {
+        let mut profile = profile(128, 0.25, 1);
+        let TransformersAlgorithm::RedGreen {
+            seeding_scheme,
+            ignore_repeated_ngrams,
+            bos_token_id,
+            ..
+        } = &mut profile.algorithm;
+        *seeding_scheme = TransformersSeedingScheme::SelfHash;
+        *ignore_repeated_ngrams = false;
+        *bos_token_id = Some(1);
+        let detector = TransformersDetector::from_profile(&profile).unwrap();
+        assert_eq!(
+            detector.count_tokens(&[1, 7, 11, 13, 7, 11, 17, 0, 127]),
+            (8, 1)
+        );
+    }
+
+    #[test]
+    fn no_scored_windows_yield_zero_counts() {
+        let detector = TransformersDetector::from_profile(&profile(128, 0.25, 2)).unwrap();
+        assert_eq!(detector.count_tokens(&[]), (0, 0));
+        assert_eq!(detector.count_tokens(&[7, 11, 13]), (0, 0));
     }
 
     #[test]
