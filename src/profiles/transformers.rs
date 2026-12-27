@@ -139,6 +139,7 @@ impl std::fmt::Debug for TransformersAlgorithm {
 /// use crustmark::{
 ///     TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
 ///     TransformersSchemeId, TransformersSeedingScheme, p_value_from_z_score,
+///     DetectionDetails, Profile, WatermarkDetector,
 /// };
 ///
 /// let profile = TransformersProfile {
@@ -156,6 +157,13 @@ impl std::fmt::Debug for TransformersAlgorithm {
 ///     threshold: p_value_from_z_score(3.0),
 /// };
 /// assert_eq!(profile.resolve(), TransformersSchemeId::RedGreenLeftHashTorchCpuV1);
+/// let detector = WatermarkDetector::from_profile(&Profile::Transformers(profile))?;
+/// let result = detector.detect(&[1, 7, 11, 13, 17]);
+/// assert_eq!(result.num_scored_tokens, 3);
+/// if let Some(DetectionDetails::RedGreen { num_green_tokens, .. }) = result.details {
+///     println!("Green tokens: {num_green_tokens}, z-score: {}", result.score);
+/// }
+/// # Ok::<(), crustmark::BuildError>(())
 /// ```
 #[derive(Clone)]
 pub struct TransformersProfile {

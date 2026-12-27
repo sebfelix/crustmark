@@ -169,6 +169,13 @@
 //! assert_eq!(detector.detect_with_prompt(&ids, &[]).num_scored_tokens, 5);
 //! ```
 
+//! # Transformers Red-Green
+//!
+//! See [`TransformersProfile`] for a working example with PyTorch CPU
+//! permutations. Both LeftHash and SelfHash report the z-score in
+//! [`Detection::score`] and green token statistics in [`Detection::details`].
+//! Use [`p_value_from_z_score`] to convert the upstream threshold.
+
 #![warn(missing_docs)]
 
 mod config;

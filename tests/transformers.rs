@@ -1,0 +1,113 @@
+use crustmark::{
+    BuildError, ConfigError, ConfigParameter, DetectionDetails, Profile, SchemeId,
+    TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
+    TransformersSchemeId, TransformersSeedingScheme, WatermarkDetector, p_value_from_z_score,
+    resolve,
+};
+
+fn settings(seeding_scheme: TransformersSeedingScheme) -> TransformersProfile {
+    TransformersProfile {
+        release: TransformersRelease::V5_27_1,
+        algorithm: TransformersAlgorithm::RedGreen {
+            prf: TransformersPrf::TorchCpuMt19937,
+            seeding_scheme,
+            hashing_key: 15_485_863,
+            vocab_size: 128,
+            greenlist_ratio: 0.25,
+            context_width: 1,
+            ignore_repeated_ngrams: false,
+            bos_token_id: Some(1),
+        },
+        threshold: p_value_from_z_score(3.0),
+    }
+}
+
+#[test]
+fn profile_resolves_both_schemes_and_preserves_release_commit() {
+    for (scheme, expected) in [
+        (
+            TransformersSeedingScheme::LeftHash,
+            TransformersSchemeId::RedGreenLeftHashTorchCpuV1,
+        ),
+        (
+            TransformersSeedingScheme::SelfHash,
+            TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
+        ),
+    ] {
+        let profile = Profile::Transformers(settings(scheme));
+        assert_eq!(profile.commit(), TransformersRelease::V5_27_1.commit());
+        assert_eq!(resolve(&profile), Ok(SchemeId::Transformers(expected)));
+    }
+}
+
+#[test]
+fn both_schemes_require_a_strictly_smaller_p_value() {
+    // Transformers 5.27.1 scores three green targets at z = 3 for both inputs.
+    for (scheme, len) in [
+        (TransformersSeedingScheme::LeftHash, 4),
+        (TransformersSeedingScheme::SelfHash, 3),
+    ] {
+        let detector =
+            WatermarkDetector::from_profile(&Profile::Transformers(settings(scheme))).unwrap();
+        let tokens = [3; 5];
+        let at = detector.detect(&tokens[..len]);
+        assert_eq!(at.num_scored_tokens, 3);
+        assert_eq!(at.score, 3.0);
+        assert_eq!(at.p_value, p_value_from_z_score(3.0));
+        assert!(!at.is_watermarked);
+        assert!(matches!(
+            at.details,
+            Some(DetectionDetails::RedGreen {
+                num_green_tokens: 3,
+                green_fraction: Some(1.0),
+                ..
+            })
+        ));
+        assert!(detector.detect(&tokens).is_watermarked);
+        assert!(!detector.detect(&tokens[..len - 1]).is_watermarked);
+    }
+}
+
+#[test]
+fn prompt_cannot_supply_missing_context_after_bos_removal() {
+    let profile = Profile::Transformers(settings(TransformersSeedingScheme::LeftHash));
+    let detector = WatermarkDetector::from_profile(&profile).unwrap();
+    let result = detector.detect_with_prompt(&[1, 3], &[3; 5]);
+    assert_eq!(result.num_scored_tokens, 0);
+    assert_eq!(result.score, 0.0);
+    assert_eq!(result.p_value, 1.0);
+    assert!(!result.is_watermarked);
+    assert!(matches!(
+        result.details,
+        Some(DetectionDetails::RedGreen {
+            num_green_tokens: 0,
+            green_fraction: None,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn build_errors_identify_invalid_algorithm_settings_and_thresholds() {
+    let mut profile = settings(TransformersSeedingScheme::LeftHash);
+    let TransformersAlgorithm::RedGreen {
+        greenlist_ratio, ..
+    } = &mut profile.algorithm
+    else {
+        unreachable!()
+    };
+    *greenlist_ratio = 1.0;
+    let mut invalid_threshold = settings(TransformersSeedingScheme::LeftHash);
+    invalid_threshold.threshold = 0.0;
+    for (settings, parameter) in [
+        (profile, ConfigParameter::GreenlistRatio),
+        (invalid_threshold, ConfigParameter::Threshold),
+    ] {
+        assert_eq!(
+            WatermarkDetector::from_profile(&Profile::Transformers(settings)).err(),
+            Some(BuildError::Config(ConfigError::InvalidOpenProbability {
+                parameter
+            }))
+        );
+    }
+}

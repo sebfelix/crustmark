@@ -94,8 +94,8 @@ impl TextDetector {
     /// Detect a watermark in completion `text` using `prompt` as initial context.
     ///
     /// The two strings are tokenized separately without adding special tokens.
-    /// SGLang Gumbel and TensorRT-LLM use the prompt. SGLang SynthID and vLLM ignore it during
-    /// scoring. See [`WatermarkDetector::detect_with_prompt`] for details.
+    /// SGLang Gumbel and TensorRT-LLM use the prompt. Transformers, SGLang SynthID
+    /// and vLLM ignore it during scoring. See [`WatermarkDetector::detect_with_prompt`].
     ///
     /// Token boundaries can change when re-encoding text. If you have the original
     /// token IDs from generation, pass them to [`WatermarkDetector::detect_with_prompt`]
