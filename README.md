@@ -70,7 +70,7 @@ Run `cargo run --example basic` for a [single-key example](examples/basic.rs).
 
 ### Experimental SynthID-Text support
 
-For the [pinned vLLM reference](tests/synthid_reference.rs), use the following
+For the [pinned vLLM reference](tests/fixtures/tokens/vllm/pr-70164-b5e5b3b/synthid_text.json), use the following
 profile. Match the tournament depth to the server configuration. The snapshot
 accepts depths from 1 through 32 and defaults to 30.
 

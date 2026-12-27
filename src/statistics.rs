@@ -69,5 +69,7 @@ mod tests {
         assert_eq!(binomial_survival(0, 5), 1.0);
         assert!((binomial_survival(3, 3) - 0.125).abs() < 1e-14);
         assert!((binomial_survival(2, 3) - 0.5).abs() < 1e-14);
+        // Exact tail for 17 or more successes in 32 fair trials.
+        assert!((binomial_survival(17, 32) - 0.4300250329542905).abs() < 1e-14);
     }
 }

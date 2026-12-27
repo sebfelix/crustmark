@@ -508,7 +508,32 @@ mod tests {
     use crate::{SglangPrf, SglangRelease, VllmPrf, VllmProfile, VllmRelease};
 
     #[test]
-    fn synthid_rejects_invalid_settings() {
+    fn vllm_synthid_rejects_invalid_depth() {
+        for depth in [0, 33] {
+            let profile = Profile::Vllm(VllmProfile {
+                release: VllmRelease::Pr70164B5e5b3b,
+                algorithm: VllmAlgorithm::SynthIdText {
+                    prf: VllmPrf::Philox,
+                    key: 42,
+                    depth,
+                    context_width: 4,
+                    deduplicate_contexts: true,
+                },
+                threshold: 0.01,
+            });
+            assert_eq!(
+                WatermarkDetector::from_profile(&profile).err(),
+                Some(BuildError::Config(ConfigError::OutOfRange {
+                    parameter: ConfigParameter::Depth,
+                    min: 1,
+                    max: 32,
+                }))
+            );
+        }
+    }
+
+    #[test]
+    fn sglang_synthid_rejects_invalid_settings() {
         let key_count = ConfigError::OutOfRange {
             parameter: ConfigParameter::NumKeys,
             min: 1,

@@ -10,7 +10,7 @@ use a relative tolerance of `1e-12` unless specified below.
 
 ## vLLM
 
-The [vLLM Gumbel tests](../tests/vllm_reference.rs) compare the detector output with the
+The [vLLM tests](../tests/vllm_reference.rs) compare the detector output with the
 recorded token count, score, p-value and decision. All vLLM algorithms ignore prompt IDs.
 
 For `dual_key_gumbel` with `alpha` outside the set {0, 0.5, 1}, vLLM uses PyTorch’s `gammaincc` and Crustmark uses `spec_math::cephes64::igamc`. On the recorded inputs the largest relative p-value difference was about `1.08e-9`. The test allows `2e-9` for these p-values only. A deployment threshold extremely close to a p-value may lead to different decisions.
@@ -37,8 +37,9 @@ For each Gumbel variant, all six releases agree on the recorded inputs and share
 
 | Source | Algorithm | PRF | Scheme ID | Reference | Status |
 | --- | --- | --- | --- | --- | --- |
-| [PR #70164](https://github.com/vllm-project/vllm/pull/70164) at [`b5e5b3b`](https://github.com/vllm-project/vllm/pull/70164/commits/b5e5b3bde122d857a444c9841206c96e9bbc8a51) | `synthid_text` | `philox` | `VllmSchemeId::SynthIdTextPhiloxV1` | [Pinned golden case](../tests/synthid_reference.rs) | Verified for this snapshot only |
+| [PR #70164](https://github.com/vllm-project/vllm/pull/70164) at [`b5e5b3b`](https://github.com/vllm-project/vllm/pull/70164/commits/b5e5b3bde122d857a444c9841206c96e9bbc8a51) | `synthid_text` | `philox` | `VllmSchemeId::SynthIdTextPhiloxV1` | [12 cases](../tests/fixtures/tokens/vllm/pr-70164-b5e5b3b/synthid_text.json) | Verified for this snapshot only |
 
+The [generator](../tests/fixtures/tokens/vllm/README.md#experimental-synthid-text) checks the original vLLM golden case before generating the additional cases.
 The reference test requires an exact match for the token count, score and detection decision, and a relative tolerance of `1e-10` for the p-value.
 vLLM derives a Philox key from SHA-256 of `b"synthid_text"` followed by the configured key as eight big-endian bytes.
 The detector counts the set bits among the low `depth` bits of each Philox word and calculates the upper tail of a binomial distribution with `depth × scored tokens` trials.

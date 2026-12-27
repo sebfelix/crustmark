@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 const REL_TOL: f64 = 1e-12;
 // PyTorch gammaincc and spec_math igamc differ by up to 1.09e-9 on these inputs.
 const GENERAL_GAMMA_REL_TOL: f64 = 2e-9;
+// The upstream binomial tail sums log probabilities in PyTorch.
+const SYNTHID_REL_TOL: f64 = 1e-10;
 
 struct ExpectedFixture {
     release: VllmRelease,
@@ -35,6 +37,15 @@ impl ExpectedFixture {
         }
     }
 
+    const fn synthid_text_philox_v1(release: VllmRelease) -> Self {
+        Self {
+            release,
+            algorithm: "synthid_text",
+            prf: VllmPrf::Philox,
+            scheme: SchemeId::Vllm(VllmSchemeId::SynthIdTextPhiloxV1),
+        }
+    }
+
     fn path(&self) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/tokens/vllm")
@@ -57,6 +68,7 @@ const VLLM_FIXTURES: &[ExpectedFixture] = &[
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_33_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_34_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_35_0),
+    ExpectedFixture::synthid_text_philox_v1(VllmRelease::Pr70164B5e5b3b),
 ];
 
 fn assert_eq_rel(case: &str, field: &str, left: f64, right: f64, rel_tolerance: f64) {
@@ -119,6 +131,31 @@ fn assert_dual_key_cases(path: &Path, references: &[serde_json::Value]) {
     }
 }
 
+fn assert_synthid_cases(path: &Path, references: &[serde_json::Value]) {
+    let cases = [
+        "synthid-text-philox-key42-cw4",
+        "wrong_key_43",
+        "wrong_key_44",
+        "empty",
+        "repeated_deduplicated",
+        "repeated_all_scored",
+        "width_one_zero_key",
+        "max_key_width_five",
+        "depth_1",
+        "depth_16",
+        "depth_31",
+        "depth_32",
+    ];
+    assert_eq!(references.len(), cases.len(), "{}", path.display());
+    for name in cases {
+        assert!(
+            references.iter().any(|r| r["name"] == name),
+            "Missing {name} in {}",
+            path.display()
+        );
+    }
+}
+
 fn test_single_fixture(expected: &ExpectedFixture) {
     let path = expected.path();
     let fixture =
@@ -145,6 +182,8 @@ fn test_single_fixture(expected: &ExpectedFixture) {
 
     if expected.scheme == SchemeId::Vllm(VllmSchemeId::DualKeyGumbelPhiloxV1) {
         assert_dual_key_cases(&path, references);
+    } else if expected.scheme == SchemeId::Vllm(VllmSchemeId::SynthIdTextPhiloxV1) {
+        assert_synthid_cases(&path, references);
     }
 
     for r in references {
@@ -173,12 +212,23 @@ fn test_single_fixture(expected: &ExpectedFixture) {
                     .and_then(serde_json::Value::as_f64)
                     .unwrap_or_else(|| panic!("Missing or invalid alpha in {case}")),
             },
+            "synthid_text" => VllmAlgorithm::SynthIdText {
+                prf,
+                key,
+                context_width,
+                deduplicate_contexts,
+                depth: input["depth"]
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .unwrap_or_else(|| panic!("Missing or invalid depth in {case}")),
+            },
             name => panic!("Unknown algorithm {name} in {case}"),
         };
         let p_value_tol = match algorithm {
             VllmAlgorithm::DualKeyGumbel { alpha, .. } if !matches!(alpha, 0.0 | 0.5 | 1.0) => {
                 GENERAL_GAMMA_REL_TOL
             }
+            VllmAlgorithm::SynthIdText { .. } => SYNTHID_REL_TOL,
             _ => REL_TOL,
         };
 
@@ -197,7 +247,7 @@ fn test_single_fixture(expected: &ExpectedFixture) {
             .map(|v| u32::try_from(v.as_u64().unwrap()).unwrap())
             .collect::<Vec<u32>>();
         let res = d.detect(&token_ids);
-        // Both vLLM schemes use their own padding regardless of the prompt.
+        // All vLLM schemes use their own padding regardless of the prompt.
         let prompted = d.detect_with_prompt(&token_ids, &[17, 23, 42]);
         assert_eq!(prompted.num_scored_tokens, res.num_scored_tokens, "{case}");
         assert_eq!(prompted.score, res.score, "{case}");
@@ -210,13 +260,15 @@ fn test_single_fixture(expected: &ExpectedFixture) {
             usize::try_from(output["num_scored_tokens"].as_u64().unwrap()).unwrap(),
             "{case}"
         );
-        assert_eq_rel(
-            &case,
-            "score",
-            res.score,
-            output["score"].as_f64().unwrap(),
-            REL_TOL,
-        );
+        let score = output["score"].as_f64().unwrap();
+        if matches!(
+            expected.scheme,
+            SchemeId::Vllm(VllmSchemeId::SynthIdTextPhiloxV1)
+        ) {
+            assert_eq!(res.score, score, "{case}");
+        } else {
+            assert_eq_rel(&case, "score", res.score, score, REL_TOL);
+        }
         assert_eq_rel(
             &case,
             "p_value",
