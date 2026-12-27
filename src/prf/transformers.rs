@@ -57,6 +57,40 @@ impl SelfHash {
 #[cfg(test)]
 mod tests {
     use super::{SelfHash, lefthash_seed};
+    use crate::prf::torch_cpu::{is_green, randperm};
+
+    #[test]
+    fn seeds_and_ordered_greenlists_match_transformers_cpu() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/tokens/transformers/5.27.1/red_green.json"
+        ))
+        .unwrap();
+        let vectors = fixture["greenlists"].as_array().unwrap();
+        assert_eq!(vectors.len(), 6);
+        for case in vectors {
+            let key = case["hashing_key"].as_u64().unwrap();
+            let ids: Vec<u32> = serde_json::from_value(case["token_ids"].clone()).unwrap();
+            assert_eq!(case["context_width"], ids.len());
+            // These are processor inputs. LeftHash has no target appended yet.
+            let seed = match case["seeding_scheme"].as_str().unwrap() {
+                "lefthash" => lefthash_seed(key, *ids.last().unwrap()),
+                "selfhash" => SelfHash::new(key).seed(&ids),
+                scheme => panic!("Unknown seeding scheme: {scheme}"),
+            };
+            assert_eq!(case["seed"], seed, "{case}");
+            let vocab: u32 = serde_json::from_value(case["vocab_size"].clone()).unwrap();
+            let size = (f64::from(vocab) * case["greenlist_ratio"].as_f64().unwrap()) as u32;
+            let expected: Vec<u32> = serde_json::from_value(case["greenlist_ids"].clone()).unwrap();
+            assert_eq!(&randperm(vocab, seed)[..size as usize], expected, "{case}");
+            for token in 0..vocab {
+                assert_eq!(
+                    is_green(vocab, size, seed, token),
+                    expected.contains(&token),
+                    "token {token} in {case}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn selfhash_matches_transformers_5_27_1() {
