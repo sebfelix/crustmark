@@ -41,6 +41,19 @@ pub struct Detection {
     pub details: Option<DetectionDetails>,
 }
 
+impl Detection {
+    /// Combines the evaluated statistics with the provider's threshold decision.
+    fn new(evaluation: Evaluation, is_watermarked: bool) -> Self {
+        Self {
+            num_scored_tokens: evaluation.num_scored_tokens,
+            score: evaluation.score,
+            p_value: evaluation.p_value,
+            is_watermarked,
+            details: evaluation.details,
+        }
+    }
+}
+
 /// Algorithm-specific statistics returned in [`Detection::details`].
 #[non_exhaustive]
 pub enum DetectionDetails {
@@ -52,6 +65,26 @@ pub enum DetectionDetails {
         /// Fraction of scored tokens that were green, or `None` if no tokens were scored.
         green_fraction: Option<f64>,
     },
+}
+
+/// Statistics computed by a detector before applying the decision threshold.
+struct Evaluation {
+    num_scored_tokens: usize,
+    score: f64,
+    p_value: f64,
+    details: Option<DetectionDetails>,
+}
+
+impl Evaluation {
+    /// Creates an evaluation for algorithms without additional statistics.
+    fn new(num_scored_tokens: usize, score: f64, p_value: f64) -> Self {
+        Self {
+            num_scored_tokens,
+            score,
+            p_value,
+            details: None,
+        }
+    }
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -161,8 +194,9 @@ fn vllm_dual_key_p_value(alpha: f64, score: f64, num_scored_tokens: usize) -> f6
     }
 }
 
-fn gumbel_result((count, score): (usize, f64)) -> (usize, f64, f64) {
-    (count, score, gamma_survival_integer_shape(score, count))
+/// Computes the upper-tail probability for a sum of unit-rate exponential scores.
+fn gumbel_result((count, score): (usize, f64)) -> Evaluation {
+    Evaluation::new(count, score, gamma_survival_integer_shape(score, count))
 }
 
 fn accumulate_scores<C, T, F>(
@@ -323,9 +357,12 @@ impl WatermarkDetector {
         Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
-    fn evaluate(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> (usize, f64, f64) {
+    /// Scores completion tokens using the configured provider's prompt and context rules.
+    fn evaluate(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Evaluation {
         match &self.kind {
+            // TensorRT-LLM
             DetectorKind::TensorRtLlm(detector) => detector.evaluate(token_ids, prompt_token_ids),
+
             // vLLM
             DetectorKind::Vllm(VllmDetectorKind::Gumbel { key, context }) => {
                 let tokens = context.prepare_inputs(token_ids);
@@ -349,7 +386,7 @@ impl WatermarkDetector {
                     let s_b = DetectorKind::vllm_gumbel_score(*key_b, context, token as u32);
                     (1.0 - alpha) * s_a + alpha * s_b
                 });
-                (count, score, vllm_dual_key_p_value(*alpha, score, count))
+                Evaluation::new(count, score, vllm_dual_key_p_value(*alpha, score, count))
             }
 
             // SGLang
@@ -394,7 +431,7 @@ impl WatermarkDetector {
                 let (count, score) = accumulate_scores(windows, |context_hash, token| {
                     crate::synthid::synthid_score(context_hash, token, keys)
                 });
-                (
+                Evaluation::new(
                     count,
                     score,
                     binomial_survival(score as usize, count * keys.len()),
@@ -457,20 +494,14 @@ impl WatermarkDetector {
         self.detect_inner(token_ids, Some(prompt_token_ids))
     }
 
+    /// Applies the provider's threshold comparison to the evaluated p-value.
     fn detect_inner(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Detection {
-        let (num_scored_tokens, score, p_value) = self.evaluate(token_ids, prompt_token_ids);
+        let eval = self.evaluate(token_ids, prompt_token_ids);
         let is_watermarked = match self.kind {
-            DetectorKind::TensorRtLlm(_) => p_value < self.threshold,
-            DetectorKind::Sglang(_) | DetectorKind::Vllm(_) => p_value <= self.threshold,
+            DetectorKind::TensorRtLlm(_) => eval.p_value < self.threshold,
+            DetectorKind::Sglang(_) | DetectorKind::Vllm(_) => eval.p_value <= self.threshold,
         };
-        let details = None;
-        Detection {
-            num_scored_tokens,
-            score,
-            p_value,
-            is_watermarked,
-            details,
-        }
+        Detection::new(eval, is_watermarked)
     }
 }
 
@@ -700,10 +731,39 @@ mod tests {
     fn test_evaluate() {
         let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
         let output = detector.evaluate(&[7, 11, 13, 7, 11, 17], None);
-        assert_eq!(output, (5, 3.6035536941461612, 0.7057587701966649));
+        assert_eq!(output.num_scored_tokens, 5);
+        assert_eq!(output.score, 3.6035536941461612);
+        assert_eq!(output.p_value, 0.7057587701966649);
+        assert!(output.details.is_none());
 
         let empty_output = detector.evaluate(&[], None);
-        assert_eq!(empty_output, (0, 0.0, 1.0));
+        assert_eq!(empty_output.num_scored_tokens, 0);
+        assert_eq!(empty_output.score, 0.0);
+        assert_eq!(empty_output.p_value, 1.0);
+        assert!(empty_output.details.is_none());
+    }
+
+    #[test]
+    fn detection_preserves_algorithm_details() {
+        let evaluation = Evaluation {
+            num_scored_tokens: 4,
+            score: 0.0,
+            p_value: 0.5,
+            details: Some(DetectionDetails::RedGreen {
+                num_green_tokens: 1,
+                green_fraction: Some(0.25),
+            }),
+        };
+        let detection = Detection::new(evaluation, false);
+        let Some(DetectionDetails::RedGreen {
+            num_green_tokens,
+            green_fraction,
+        }) = detection.details
+        else {
+            panic!("Expected Red-Green statistics");
+        };
+        assert_eq!(num_green_tokens, 1);
+        assert_eq!(green_fraction, Some(0.25));
     }
 
     #[test]

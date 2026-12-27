@@ -1,3 +1,4 @@
+use super::Evaluation;
 use crate::context::TensorRtLlmContextPolicy;
 use crate::prf::tensorrt_llm::{context_seed, philox_uniform, secondary_key};
 use crate::statistics::gamma_survival_integer_shape;
@@ -40,7 +41,9 @@ impl TensorRtLlmDetector {
         }
     }
 
-    pub(super) fn evaluate(&self, ids: &[u32], prompt: Option<&[u32]>) -> (usize, f64, f64) {
+    /// Scores completion tokens using the available prompt context. Dual-key
+    /// evaluation reports the winning score per key and a corrected p-value.
+    pub(super) fn evaluate(&self, ids: &[u32], prompt: Option<&[u32]>) -> Evaluation {
         let (tokens, first) = self.context.prepare_inputs(ids, prompt);
         let windows = self.context.windows(&tokens, first, prompt);
         let mut count = 0;
@@ -55,7 +58,7 @@ impl TensorRtLlmDetector {
         }
         let p_primary = gamma_survival_integer_shape(primary, count);
         if self.secondary.is_none() || count == 0 {
-            return (count, primary, p_primary);
+            return Evaluation::new(count, primary, p_primary);
         }
 
         // NVIDIA tests the primary key alone and both keys together. Report
@@ -67,7 +70,7 @@ impl TensorRtLlmDetector {
         } else {
             (0.5 * combined, p_both)
         };
-        (count, score, (2.0 * p).min(1.0))
+        Evaluation::new(count, score, (2.0 * p).min(1.0))
     }
 }
 
