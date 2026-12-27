@@ -45,6 +45,7 @@ impl SglangRelease {
 /// ```
 #[non_exhaustive]
 #[derive(Clone, PartialEq, strum::Display)]
+#[cfg_attr(feature = "bindings", derive(serde::Serialize, serde::Deserialize))]
 pub enum SglangAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
@@ -147,6 +148,7 @@ impl std::fmt::Debug for SglangAlgorithm {
 /// SGLang PRFs supported by the registry.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+#[cfg_attr(feature = "bindings", derive(serde::Serialize, serde::Deserialize))]
 pub enum SglangPrf {
     #[strum(serialize = "murmur3")]
     /// MurmurHash3 PRF.

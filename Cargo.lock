@@ -590,6 +590,7 @@ name = "crustmark"
 version = "0.2.0"
 dependencies = [
  "criterion 0.8.2",
+ "serde",
  "serde_json",
  "sha2",
  "spec_math",

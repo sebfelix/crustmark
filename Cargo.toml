@@ -14,8 +14,11 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(alef)'] }
 default = ["hub"]
 text = ["dep:tokenizers"]
 hub = ["text", "tokenizers/http"]
+# Temporary Serde support for generated wrappers (xberg-io/alef#1289).
+bindings = ["dep:serde"]
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 strum = { version = "0.28", features = ["derive"] }
 tokenizers = { version = "1.0.0", optional = true }
 thiserror = "2"

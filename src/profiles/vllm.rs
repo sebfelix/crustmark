@@ -57,6 +57,7 @@ impl VllmRelease {
 /// ```
 #[non_exhaustive]
 #[derive(Clone, PartialEq, strum::Display)]
+#[cfg_attr(feature = "bindings", derive(serde::Serialize, serde::Deserialize))]
 pub enum VllmAlgorithm {
     #[strum(serialize = "gumbel")]
     /// Gumbel-max watermarking.
@@ -128,6 +129,7 @@ impl std::fmt::Debug for VllmAlgorithm {
 /// vLLM PRFs supported by the registry.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+#[cfg_attr(feature = "bindings", derive(serde::Serialize, serde::Deserialize))]
 pub enum VllmPrf {
     #[strum(serialize = "philox")]
     /// Philox PRF.

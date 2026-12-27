@@ -177,6 +177,14 @@ impl WatermarkDetector {
         Ok(Self { kind, threshold })
     }
 
+    // Alef cannot yet delegate constructors taking &Profile (xberg-io/alef#1290).
+    #[cfg(feature = "bindings")]
+    /// Build a detector from an owned profile for generated language bindings.
+    /// See [`Self::from_profile`] for validation rules and errors.
+    pub fn from_owned_profile(profile: Profile) -> Result<Self, BuildError> {
+        Self::from_profile(&profile)
+    }
+
     /// Build a detector from a supported profile with valid settings.
     ///
     /// # Errors

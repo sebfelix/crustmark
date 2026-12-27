@@ -1,6 +1,7 @@
 /// Which contexts TensorRT-LLM searches for repeated token sequences.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+#[cfg_attr(feature = "bindings", derive(serde::Serialize, serde::Deserialize))]
 pub enum TensorRtLlmDeduplication {
     /// Score repeated contexts.
     #[strum(serialize = "none")]
@@ -34,6 +35,7 @@ impl TensorRtLlmRelease {
 /// TensorRT-LLM pseudorandom functions supported by the profile registry.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+#[cfg_attr(feature = "bindings", derive(serde::Serialize, serde::Deserialize))]
 pub enum TensorRtLlmPrf {
     /// Philox4x32-10 seeded from the watermark key and preceding token IDs.
     #[strum(serialize = "philox")]
@@ -55,6 +57,7 @@ pub enum TensorRtLlmSchemeId {
 /// primary key. Dual-key detection derives the secondary key internally.
 #[non_exhaustive]
 #[derive(Clone, PartialEq, strum::Display)]
+#[cfg_attr(feature = "bindings", derive(serde::Serialize, serde::Deserialize))]
 pub enum TensorRtLlmAlgorithm {
     /// Single-key Gumbel-max.
     #[strum(serialize = "gumbel")]
