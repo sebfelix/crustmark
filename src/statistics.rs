@@ -35,9 +35,56 @@ pub(crate) fn binomial_survival(successes: usize, trials: usize) -> f64 {
     spec_math::cephes64::bdtrc((successes - 1) as f64, trials as isize, 0.5)
 }
 
+/// Returns the one-sided upper-tail probability `P(Z >= z_score)` for a
+/// standard normal random variable `Z`.
+///
+/// Larger z-scores give smaller p-values. To convert a strict z-score
+/// threshold, use the unrounded result as the cutoff for a strict `<` test.
+///
+/// Negative infinity maps to `1.0`, positive infinity to `0.0`, and NaN to NaN.
+/// Extreme finite scores can also round to `0.0` or `1.0`.
+///
+/// # Examples
+///
+/// ```
+/// use crustmark::p_value_from_z_score;
+///
+/// let threshold = p_value_from_z_score(3.0);
+/// assert!((threshold - 0.0013498980316300957).abs() < 1e-15);
+/// assert!(p_value_from_z_score(3.5) < threshold);
+/// ```
+pub fn p_value_from_z_score(z_score: f64) -> f64 {
+    0.5 * spec_math::cephes64::erfc(z_score * std::f64::consts::FRAC_1_SQRT_2)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn z_score_matches_standard_normal_upper_tail() {
+        // Relative tolerance keeps the far-tail case sensitive to cancellation.
+        for (z, expected) in [
+            (-1.0, 0.8413447460685429),
+            (1.0, 0.15865525393145707),
+            (3.0, 0.0013498980316300957),
+            (10.0, 7.61985302416047e-24),
+        ] {
+            let actual = p_value_from_z_score(z);
+            assert!(
+                (actual - expected).abs() <= 1e-12 * expected,
+                "z={z}: {actual}"
+            );
+        }
+    }
+
+    #[test]
+    fn z_score_handles_zero_and_non_finite_values() {
+        assert_eq!(p_value_from_z_score(0.0), 0.5);
+        assert_eq!(p_value_from_z_score(f64::NEG_INFINITY), 1.0);
+        assert_eq!(p_value_from_z_score(f64::INFINITY), 0.0);
+        assert!(p_value_from_z_score(f64::NAN).is_nan());
+    }
 
     #[test]
     fn binomial_survival_includes_observed_successes() {

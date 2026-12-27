@@ -1,0 +1,169 @@
+{
+  "engine": "transformers",
+  "version": "5.27.1",
+  "commit": "7c10499824af65dad91c0f7e0122ab6282d5994c",
+  "algorithm": "red_green",
+  "device": "cpu",
+  "torch": "2.13.0+cpu",
+  "tokenizer": {
+    "repo_id": "Qwen/Qwen3-0.6B",
+    "commit": "c1899de289a04d12100db370d81485cdf75e47ca"
+  },
+  "generation": {
+    "prompt": "Write an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.",
+    "rendered_prompt": "<|im_start|>user\nWrite an informative, self-contained essay about how public libraries help people learn new skills. Use plain English, several paragraphs, and concrete examples. Do not stop before explaining at least three different benefits.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "dtype": "float32",
+    "bias": 3.0,
+    "do_sample": false,
+    "min_new_tokens": 96,
+    "max_new_tokens": 96
+  },
+  "samples": {
+    "unmarked": {
+      "text": "Public libraries play a vital role in helping people learn new skills by providing access to a wide range of resources, educational materials, and community-based learning opportunities. These libraries serve as hubs for both personal and professional development, empowering individuals to grow and adapt in their daily lives. Below is an informative essay that highlights how libraries help people learn new skills, with several concrete examples and benefits.\n\n---\n\nPublic libraries are designed to support lifelong learning by offering a variety of resources and programs that cater to",
+      "token_ids": [12676, 20186, 1486, 264, 16198, 3476, 304, 10476, 1251, 3960, 501, 7361, 553, 8241, 2615, 311, 264, 6884, 2088, 315, 4963, 11, 16229, 7236, 11, 323, 3942, 5980, 6832, 10488, 13, 4220, 20186, 8683, 438, 68676, 369, 2176, 4345, 323, 6584, 4401, 11, 65288, 7775, 311, 3063, 323, 10515, 304, 862, 7298, 6305, 13, 21193, 374, 458, 38219, 8895, 429, 21314, 1246, 20186, 1492, 1251, 3960, 501, 7361, 11, 448, 3807, 14175, 10295, 323, 7567, 382, 44364, 12676, 20186, 525, 6188, 311, 1824, 50163, 6832, 553, 10004, 264, 8045, 315, 4963, 323, 7468, 429, 27968, 311]
+    },
+    "lefthash": {
+      "text": "Public libraries play a vital role in helping individuals learn new skills by offering access to educational materials, community programs, and resources that promote lifelong learning. In an era where technology is rapidly changing, libraries continue to serve as hubs for fostering knowledge and personal development, making them an essential part of modern society. Below is an informative essay exploring how public libraries contribute to learning new skills, supported by several practical examples.\n\nOne of the most significant benefits of public libraries is their ability to provide access",
+      "token_ids": [12676, 20186, 1486, 264, 16198, 3476, 304, 10476, 7775, 3960, 501, 7361, 553, 10004, 2615, 311, 16229, 7236, 11, 3942, 7468, 11, 323, 4963, 429, 11926, 50163, 6832, 13, 758, 458, 11385, 1380, 5440, 374, 18512, 10018, 11, 20186, 3060, 311, 8683, 438, 68676, 369, 85544, 6540, 323, 4345, 4401, 11, 3259, 1105, 458, 7565, 949, 315, 6481, 8232, 13, 21193, 374, 458, 38219, 8895, 23966, 1246, 584, 20186, 16792, 311, 6832, 501, 7361, 11, 7248, 553, 3807, 14976, 10295, 382, 3966, 315, 279, 1429, 5089, 7567, 315, 584, 20186, 374, 862, 5726, 311, 3410, 2615]
+    },
+    "selfhash": {
+      "text": "Public libraries serve as vital centers for helping people learn new skills. Whether through books, computers, digital resources, or hands-on workshops, libraries provide opportunities for lifelong learning. Here’s how they help individuals develop new skills and make the world a better place:\n\nOne significant benefit of public libraries is their role in empowering individuals to expand their knowledge. With a variety of books, digital materials, and online resources, libraries make learning accessible to everyone. For example, a library might offer courses",
+      "token_ids": [12676, 20186, 8683, 438, 16198, 18652, 369, 10476, 1251, 3960, 501, 7361, 13, 13139, 1526, 6467, 11, 18495, 11, 7377, 4963, 11, 476, 6078, 10326, 34836, 11, 20186, 3410, 10488, 369, 50163, 6832, 13, 5692, 748, 1246, 807, 1492, 7775, 2225, 501, 7361, 323, 1281, 279, 1879, 264, 2664, 1992, 1447, 3966, 5089, 8760, 315, 584, 20186, 374, 862, 3476, 304, 65288, 7775, 311, 9225, 862, 6540, 13, 3085, 264, 8045, 315, 6467, 11, 7377, 7236, 11, 323, 2860, 4963, 11, 20186, 1281, 6832, 15614, 311, 5019, 13, 1752, 3110, 11, 264, 6733, 2578, 3010, 13980]
+    }
+  },
+  "references": [
+    {
+      "name": "lefthash_unmarked",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0
+      },
+      "out": {
+        "num_scored_tokens": 93,
+        "num_green_tokens": 21,
+        "green_fraction": 0.22580645161290322,
+        "z_score": -0.5388159060803247,
+        "p_value": 0.7049930564183269,
+        "is_watermarked": false
+      },
+      "sample": "unmarked"
+    },
+    {
+      "name": "selfhash_unmarked",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0
+      },
+      "out": {
+        "num_scored_tokens": 94,
+        "num_green_tokens": 17,
+        "green_fraction": 0.18085106382978725,
+        "z_score": -1.5482774688560756,
+        "p_value": 0.9392222466511007,
+        "is_watermarked": false
+      },
+      "sample": "unmarked"
+    },
+    {
+      "name": "lefthash_marked",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0
+      },
+      "out": {
+        "num_scored_tokens": 93,
+        "num_green_tokens": 44,
+        "green_fraction": 0.4731182795698925,
+        "z_score": 4.969080022740772,
+        "p_value": 3.36356526554986e-07,
+        "is_watermarked": true
+      },
+      "sample": "lefthash"
+    },
+    {
+      "name": "lefthash_wrong_key",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "hashing_key": 42,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0
+      },
+      "out": {
+        "num_scored_tokens": 93,
+        "num_green_tokens": 30,
+        "green_fraction": 0.3225806451612903,
+        "z_score": 1.616447718240974,
+        "p_value": 0.05299877421247288,
+        "is_watermarked": false
+      },
+      "sample": "lefthash"
+    },
+    {
+      "name": "selfhash_marked",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0
+      },
+      "out": {
+        "num_scored_tokens": 94,
+        "num_green_tokens": 46,
+        "green_fraction": 0.48936170212765956,
+        "z_score": 5.359422007578723,
+        "p_value": 4.174431326812016e-08,
+        "is_watermarked": true
+      },
+      "sample": "selfhash"
+    },
+    {
+      "name": "selfhash_wrong_key",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "hashing_key": 42,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0
+      },
+      "out": {
+        "num_scored_tokens": 94,
+        "num_green_tokens": 14,
+        "green_fraction": 0.14893617021276595,
+        "z_score": -2.262867069866572,
+        "p_value": 0.988178057553124,
+        "is_watermarked": false
+      },
+      "sample": "selfhash"
+    }
+  ]
+}

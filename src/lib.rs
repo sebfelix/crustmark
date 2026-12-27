@@ -169,6 +169,13 @@
 //! assert_eq!(detector.detect_with_prompt(&ids, &[]).num_scored_tokens, 5);
 //! ```
 
+//! # Transformers Red-Green
+//!
+//! See [`TransformersProfile`] for a working example with PyTorch CPU
+//! permutations. Both LeftHash and SelfHash report the z-score in
+//! [`Detection::score`] and green token statistics in [`Detection::details`].
+//! Use [`p_value_from_z_score`] to convert the upstream threshold.
+
 #![warn(missing_docs)]
 
 mod config;
@@ -192,9 +199,12 @@ pub use text::{TextBuildError, TokenizerSpec};
 pub use profiles::{
     Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
     SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
-    TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, VllmAlgorithm, VllmPrf,
-    VllmProfile, VllmRelease, VllmSchemeId, resolve,
+    TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm,
+    TransformersPrf, TransformersProfile, TransformersRelease, TransformersSchemeId,
+    TransformersSeedingScheme, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId,
+    resolve,
 };
 
 pub use config::{ConfigError, ConfigParameter};
-pub use detector::{BuildError, Detection, WatermarkDetector};
+pub use detector::{BuildError, Detection, DetectionDetails, WatermarkDetector};
+pub use statistics::p_value_from_z_score;

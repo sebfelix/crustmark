@@ -1,4 +1,5 @@
 mod tensorrt_llm;
+mod transformers;
 
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
 use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
@@ -13,18 +14,23 @@ use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError, prf::vllm::philox_word};
 use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
 use tensorrt_llm::TensorRtLlmDetector;
+use transformers::TransformersDetector;
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
-    /// Number of tokens included in the score after context deduplication.
+    /// Number of tokens scored after applying context and deduplication rules.
     pub num_scored_tokens: usize,
-    /// Sum of the per-token scores. SynthID counts the ones across all
+    /// Transformers Red-Green reports the z-score of the green token count.
+    /// See [`DetectionDetails::RedGreen`] for the count and fraction.
+    /// Gumbel sums per-token scores. SynthID counts the ones across all
     /// keys at scored positions. vLLM dual-key Gumbel-max weights each
     /// token's two scores by `1 - alpha` and `alpha` before summing.
     /// TensorRT-LLM dual-key Gumbel returns the primary sum or the mean
     /// of both sums, according to which test gives the smaller p-value.
     pub score: f64,
     /// Upper-tail probability of this score under the unwatermarked model.
+    /// Transformers uses the standard normal upper tail for its z-score.
+    /// If no tokens are scored, the p-value is 1.
     /// For dual-key Gumbel with unequal, nonzero weights, vLLM approximates
     /// the score distribution with a Gamma distribution of the same mean
     /// and variance. Crustmark uses the same approximation.
@@ -33,9 +39,57 @@ pub struct Detection {
     /// independent fair bits. Only the first eligible occurrence of each
     /// n-gram contributes to the score and trial count.
     pub p_value: f64,
-    /// TensorRT-LLM requires a p-value strictly below the threshold.
+    /// TensorRT-LLM and Transformers require a p-value strictly below the threshold.
     /// vLLM and SGLang also accept equality.
     pub is_watermarked: bool,
+    /// Additional statistics reported by the algorithm, if available.
+    pub details: Option<DetectionDetails>,
+}
+
+impl Detection {
+    /// Combines the evaluated statistics with the provider's threshold decision.
+    fn new(evaluation: Evaluation, is_watermarked: bool) -> Self {
+        Self {
+            num_scored_tokens: evaluation.num_scored_tokens,
+            score: evaluation.score,
+            p_value: evaluation.p_value,
+            is_watermarked,
+            details: evaluation.details,
+        }
+    }
+}
+
+/// Algorithm-specific statistics returned in [`Detection::details`].
+#[non_exhaustive]
+pub enum DetectionDetails {
+    /// Greenlist membership statistics for Red-Green watermarking.
+    #[non_exhaustive]
+    RedGreen {
+        /// Number of scored tokens that belonged to the greenlist at their position.
+        num_green_tokens: usize,
+        /// Fraction of scored tokens that were green, or `None` if no tokens were scored.
+        green_fraction: Option<f64>,
+    },
+}
+
+/// Statistics computed by a detector before applying the decision threshold.
+struct Evaluation {
+    num_scored_tokens: usize,
+    score: f64,
+    p_value: f64,
+    details: Option<DetectionDetails>,
+}
+
+impl Evaluation {
+    /// Creates an evaluation for algorithms without additional statistics.
+    fn new(num_scored_tokens: usize, score: f64, p_value: f64) -> Self {
+        Self {
+            num_scored_tokens,
+            score,
+            p_value,
+            details: None,
+        }
+    }
 }
 
 /// Failure to resolve or validate a detector profile.
@@ -54,6 +108,7 @@ enum DetectorKind {
     Vllm(VllmDetectorKind),
     Sglang(SglangDetectorKind),
     TensorRtLlm(TensorRtLlmDetector),
+    Transformers(TransformersDetector),
 }
 
 enum VllmDetectorKind {
@@ -115,6 +170,9 @@ impl DetectorKind {
                     .validate_open_probability(*mixing_probability)?;
             }
             Self::Sglang(SglangDetectorKind::SynthId { context, .. }) => context.validate()?,
+
+            // Transformers validates its settings before narrowing the vocabulary size.
+            Self::Transformers(_) => {}
         }
         Ok(())
     }
@@ -145,8 +203,9 @@ fn vllm_dual_key_p_value(alpha: f64, score: f64, num_scored_tokens: usize) -> f6
     }
 }
 
-fn gumbel_result((count, score): (usize, f64)) -> (usize, f64, f64) {
-    (count, score, gamma_survival_integer_shape(score, count))
+/// Computes the upper-tail probability for a sum of unit-rate exponential scores.
+fn gumbel_result((count, score): (usize, f64)) -> Evaluation {
+    Evaluation::new(count, score, gamma_survival_integer_shape(score, count))
 }
 
 fn accumulate_scores<C, T, F>(
@@ -190,6 +249,9 @@ impl WatermarkDetector {
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     /// TensorRT-LLM requires `context_width` in `1..=64` and a positive or unlimited history.
+    /// Transformers requires `0 < vocab_size < u32::MAX / 20`, a `greenlist_ratio`
+    /// strictly between zero and one, and `context_width < usize::MAX`.
+    /// Use [`crate::p_value_from_z_score`] to convert a Transformers z-threshold.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
             Profile::TensorRtLlm(profile) => Self::new(
@@ -197,8 +259,16 @@ impl WatermarkDetector {
                 profile.threshold,
             )
             .map_err(BuildError::Config),
+
             Profile::Vllm(profile) => Self::from_vllm_profile(profile),
+
             Profile::Sglang(profile) => Self::from_sglang_profile(profile),
+
+            Profile::Transformers(profile) => Self::new(
+                DetectorKind::Transformers(TransformersDetector::from_profile(profile)?),
+                profile.threshold,
+            )
+            .map_err(BuildError::Config),
         }
     }
 
@@ -307,9 +377,12 @@ impl WatermarkDetector {
         Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
-    fn evaluate(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> (usize, f64, f64) {
+    /// Scores completion tokens using the configured provider's prompt and context rules.
+    fn evaluate(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Evaluation {
         match &self.kind {
+            // TensorRT-LLM
             DetectorKind::TensorRtLlm(detector) => detector.evaluate(token_ids, prompt_token_ids),
+
             // vLLM
             DetectorKind::Vllm(VllmDetectorKind::Gumbel { key, context }) => {
                 let tokens = context.prepare_inputs(token_ids);
@@ -333,7 +406,7 @@ impl WatermarkDetector {
                     let s_b = DetectorKind::vllm_gumbel_score(*key_b, context, token as u32);
                     (1.0 - alpha) * s_a + alpha * s_b
                 });
-                (count, score, vllm_dual_key_p_value(*alpha, score, count))
+                Evaluation::new(count, score, vllm_dual_key_p_value(*alpha, score, count))
             }
 
             // SGLang
@@ -378,12 +451,15 @@ impl WatermarkDetector {
                 let (count, score) = accumulate_scores(windows, |context_hash, token| {
                     crate::synthid::synthid_score(context_hash, token, keys)
                 });
-                (
+                Evaluation::new(
                     count,
                     score,
                     binomial_survival(score as usize, count * keys.len()),
                 )
             }
+
+            // Transformers
+            DetectorKind::Transformers(detector) => detector.evaluate(token_ids),
         }
     }
 
@@ -393,6 +469,10 @@ impl WatermarkDetector {
     /// context window. For TensorRT-LLM an unknown prompt differs from an
     /// explicitly empty one. vLLM pads missing context with `-1` and can
     /// score the first token.
+    ///
+    /// Transformers skips one matching leading BOS token. Both seeding schemes
+    /// require more than `context_width` remaining tokens. Otherwise the score
+    /// is zero, the p-value is 1 and the green fraction is undefined.
     ///
     /// An empty input has a p-value of 1 and is not watermarked.
     pub fn detect(&self, token_ids: &[u32]) -> Detection {
@@ -411,8 +491,9 @@ impl WatermarkDetector {
     /// With an empty prompt, scoring starts after a full context window.
     /// Both SGLang Gumbel variants score each distinct context once, up to `max_contexts`.
     ///
-    /// SGLang SynthID and both vLLM schemes ignore the prompt and return the same result as
-    /// [`Self::detect`]. If no tokens are scored, the p-value is 1.
+    /// Transformers, SGLang SynthID and both vLLM schemes ignore the prompt
+    /// and return the same result as [`Self::detect`]. If no tokens are scored,
+    /// the p-value is 1.
     ///
     /// # Examples
     ///
@@ -441,18 +522,16 @@ impl WatermarkDetector {
         self.detect_inner(token_ids, Some(prompt_token_ids))
     }
 
+    /// Applies the provider's threshold comparison to the evaluated p-value.
     fn detect_inner(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Detection {
-        let (num_scored_tokens, score, p_value) = self.evaluate(token_ids, prompt_token_ids);
+        let eval = self.evaluate(token_ids, prompt_token_ids);
         let is_watermarked = match self.kind {
-            DetectorKind::TensorRtLlm(_) => p_value < self.threshold,
-            DetectorKind::Sglang(_) | DetectorKind::Vllm(_) => p_value <= self.threshold,
+            DetectorKind::TensorRtLlm(_) | DetectorKind::Transformers(_) => {
+                eval.p_value < self.threshold
+            }
+            DetectorKind::Sglang(_) | DetectorKind::Vllm(_) => eval.p_value <= self.threshold,
         };
-        Detection {
-            num_scored_tokens,
-            score,
-            p_value,
-            is_watermarked,
-        }
+        Detection::new(eval, is_watermarked)
     }
 }
 
@@ -682,10 +761,39 @@ mod tests {
     fn test_evaluate() {
         let detector = create_gumbel_detector(true, 0.01, 2).unwrap();
         let output = detector.evaluate(&[7, 11, 13, 7, 11, 17], None);
-        assert_eq!(output, (5, 3.6035536941461612, 0.7057587701966649));
+        assert_eq!(output.num_scored_tokens, 5);
+        assert_eq!(output.score, 3.6035536941461612);
+        assert_eq!(output.p_value, 0.7057587701966649);
+        assert!(output.details.is_none());
 
         let empty_output = detector.evaluate(&[], None);
-        assert_eq!(empty_output, (0, 0.0, 1.0));
+        assert_eq!(empty_output.num_scored_tokens, 0);
+        assert_eq!(empty_output.score, 0.0);
+        assert_eq!(empty_output.p_value, 1.0);
+        assert!(empty_output.details.is_none());
+    }
+
+    #[test]
+    fn detection_preserves_algorithm_details() {
+        let evaluation = Evaluation {
+            num_scored_tokens: 4,
+            score: 0.0,
+            p_value: 0.5,
+            details: Some(DetectionDetails::RedGreen {
+                num_green_tokens: 1,
+                green_fraction: Some(0.25),
+            }),
+        };
+        let detection = Detection::new(evaluation, false);
+        let Some(DetectionDetails::RedGreen {
+            num_green_tokens,
+            green_fraction,
+        }) = detection.details
+        else {
+            panic!("Expected Red-Green statistics");
+        };
+        assert_eq!(num_green_tokens, 1);
+        assert_eq!(green_fraction, Some(0.25));
     }
 
     #[test]

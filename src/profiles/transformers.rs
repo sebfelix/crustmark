@@ -1,0 +1,321 @@
+/// Transformers releases supported by the profile registry.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+pub enum TransformersRelease {
+    /// Transformers release v5.23.0.
+    #[strum(serialize = "5.23.0")]
+    V5_23_0,
+    /// Transformers release v5.24.0.
+    #[strum(serialize = "5.24.0")]
+    V5_24_0,
+    /// Transformers release v5.24.1.
+    #[strum(serialize = "5.24.1")]
+    V5_24_1,
+    /// Transformers release v5.25.0.
+    #[strum(serialize = "5.25.0")]
+    V5_25_0,
+    /// Transformers release v5.25.1.
+    #[strum(serialize = "5.25.1")]
+    V5_25_1,
+    /// Transformers release v5.26.0.
+    #[strum(serialize = "5.26.0")]
+    V5_26_0,
+    /// Transformers release v5.27.0.
+    #[strum(serialize = "5.27.0")]
+    V5_27_0,
+    /// Transformers release v5.27.1.
+    #[strum(serialize = "5.27.1")]
+    V5_27_1,
+}
+
+impl TransformersRelease {
+    /// Git commit of the upstream Transformers release.
+    pub const fn commit(self) -> &'static str {
+        match self {
+            Self::V5_23_0 => "52b080b6416a7897e2af90febeb4dfad22b84d19",
+            Self::V5_24_0 => "eeee11099135592f1d03c2871fbd3d8132e5a4d7",
+            Self::V5_24_1 => "e68083bdf4035ba6d75976a3b7ce15c98a61f278",
+            Self::V5_25_0 => "100a003cfc8854ef2d743c259304ae05d4b97b1e",
+            Self::V5_25_1 => "377606c5730cb01c00c9e45b2a64849c94caac4e",
+            Self::V5_26_0 => "29794f6f32e02c53c7ef47e0435fe51e5dd569cb",
+            Self::V5_27_0 => "dbe0f7546e32e2dc3fdc19123b303289908d2e90",
+            Self::V5_27_1 => "7c10499824af65dad91c0f7e0122ab6282d5994c",
+        }
+    }
+}
+
+/// How Transformers derives the seed for a token's greenlist.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+pub enum TransformersSeedingScheme {
+    /// Seed the permutation from the key and the last preceding token.
+    #[strum(serialize = "lefthash")]
+    LeftHash,
+    /// Include the candidate token in the window used to derive the seed.
+    #[strum(serialize = "selfhash")]
+    SelfHash,
+}
+
+/// Transformers pseudorandom functions supported by the profile registry.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+pub enum TransformersPrf {
+    /// PyTorch's CPU `randperm` using MT19937. CUDA produces different permutations.
+    #[strum(serialize = "torch_cpu_mt19937")]
+    TorchCpuMt19937,
+}
+
+/// Transformers watermarking schemes identified by algorithm and PRF semantics.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformersSchemeId {
+    /// Red-Green with `lefthash` and PyTorch CPU permutations.
+    RedGreenLeftHashTorchCpuV1,
+    /// Red-Green with `selfhash` and PyTorch CPU permutations.
+    RedGreenSelfHashTorchCpuV1,
+}
+
+/// Transformers watermarking algorithms.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, strum::Display)]
+pub enum TransformersAlgorithm {
+    /// Count green tokens and test for an excess over the expected fraction.
+    /// The generation bias is unnecessary for detection.
+    #[strum(serialize = "red_green")]
+    RedGreen {
+        /// Pseudorandom function used during generation.
+        prf: TransformersPrf,
+        /// Rule for selecting the tokens that determine each seed.
+        seeding_scheme: TransformersSeedingScheme,
+        /// Watermark key used during generation. Debug output redacts this value.
+        hashing_key: u64,
+        /// Size of the vocabulary permuted during generation (model `vocab_size`).
+        vocab_size: usize,
+        /// Expected green fraction, strictly between zero and one. Transformers defaults to 0.25.
+        greenlist_ratio: f64,
+        /// Positive context width. A scored n-gram spans this many tokens
+        /// for `selfhash` and one additional token for `lefthash`.
+        context_width: usize,
+        /// Count each distinct n-gram only once when enabled.
+        ignore_repeated_ngrams: bool,
+        /// Strip this token if it starts the sequence. Use the decoder start
+        /// token for encoder-decoder models. `None` skips stripping.
+        bos_token_id: Option<u32>,
+    },
+}
+
+impl std::fmt::Debug for TransformersAlgorithm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RedGreen {
+                prf,
+                seeding_scheme,
+                vocab_size,
+                greenlist_ratio,
+                context_width,
+                ignore_repeated_ngrams,
+                bos_token_id,
+                ..
+            } => f
+                .debug_struct(&self.to_string())
+                .field("prf", prf)
+                .field("seeding_scheme", seeding_scheme)
+                .field("hashing_key", &"[REDACTED]")
+                .field("vocab_size", vocab_size)
+                .field("greenlist_ratio", greenlist_ratio)
+                .field("context_width", context_width)
+                .field("ignore_repeated_ngrams", ignore_repeated_ngrams)
+                .field("bos_token_id", bos_token_id)
+                .finish(),
+        }
+    }
+}
+
+/// Settings for token IDs or text generated by Transformers.
+///
+/// # Examples
+///
+/// ```
+/// use crustmark::{
+///     TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
+///     TransformersSchemeId, TransformersSeedingScheme, p_value_from_z_score,
+///     DetectionDetails, Profile, WatermarkDetector,
+/// };
+///
+/// let profile = TransformersProfile {
+///     release: TransformersRelease::V5_27_1,
+///     algorithm: TransformersAlgorithm::RedGreen {
+///         prf: TransformersPrf::TorchCpuMt19937,
+///         seeding_scheme: TransformersSeedingScheme::LeftHash,
+///         hashing_key: 15485863,
+///         vocab_size: 32_000,
+///         greenlist_ratio: 0.25,
+///         context_width: 1,
+///         ignore_repeated_ngrams: false,
+///         bos_token_id: Some(1),
+///     },
+///     threshold: p_value_from_z_score(3.0),
+/// };
+/// assert_eq!(profile.resolve(), TransformersSchemeId::RedGreenLeftHashTorchCpuV1);
+/// let detector = WatermarkDetector::from_profile(&Profile::Transformers(profile))?;
+/// let result = detector.detect(&[1, 7, 11, 13, 17]);
+/// assert_eq!(result.num_scored_tokens, 3);
+/// if let Some(DetectionDetails::RedGreen { num_green_tokens, .. }) = result.details {
+///     println!("Green tokens: {num_green_tokens}, z-score: {}", result.score);
+/// }
+/// # Ok::<(), crustmark::BuildError>(())
+/// ```
+#[derive(Clone)]
+pub struct TransformersProfile {
+    /// Transformers release used for generation.
+    pub release: TransformersRelease,
+    /// Algorithm and context settings used for generation.
+    pub algorithm: TransformersAlgorithm,
+    /// Declare a watermark when the p-value is strictly below this value in (0, 1).
+    /// Use [`crate::p_value_from_z_score`] to convert a Transformers z-threshold.
+    pub threshold: f64,
+}
+
+impl TransformersProfile {
+    /// Select the Red-Green scheme for this release, seeding rule and PRF.
+    /// This mapping does not validate numeric settings.
+    pub fn resolve(&self) -> TransformersSchemeId {
+        match self.release {
+            TransformersRelease::V5_23_0
+            | TransformersRelease::V5_24_0
+            | TransformersRelease::V5_24_1
+            | TransformersRelease::V5_25_0
+            | TransformersRelease::V5_25_1
+            | TransformersRelease::V5_26_0
+            | TransformersRelease::V5_27_0
+            | TransformersRelease::V5_27_1 => match &self.algorithm {
+                TransformersAlgorithm::RedGreen {
+                    prf: TransformersPrf::TorchCpuMt19937,
+                    seeding_scheme: TransformersSeedingScheme::LeftHash,
+                    ..
+                } => TransformersSchemeId::RedGreenLeftHashTorchCpuV1,
+                TransformersAlgorithm::RedGreen {
+                    prf: TransformersPrf::TorchCpuMt19937,
+                    seeding_scheme: TransformersSeedingScheme::SelfHash,
+                    ..
+                } => TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RELEASES: &[(TransformersRelease, &str, &str)] = &[
+        (
+            TransformersRelease::V5_23_0,
+            "5.23.0",
+            "52b080b6416a7897e2af90febeb4dfad22b84d19",
+        ),
+        (
+            TransformersRelease::V5_24_0,
+            "5.24.0",
+            "eeee11099135592f1d03c2871fbd3d8132e5a4d7",
+        ),
+        (
+            TransformersRelease::V5_24_1,
+            "5.24.1",
+            "e68083bdf4035ba6d75976a3b7ce15c98a61f278",
+        ),
+        (
+            TransformersRelease::V5_25_0,
+            "5.25.0",
+            "100a003cfc8854ef2d743c259304ae05d4b97b1e",
+        ),
+        (
+            TransformersRelease::V5_25_1,
+            "5.25.1",
+            "377606c5730cb01c00c9e45b2a64849c94caac4e",
+        ),
+        (
+            TransformersRelease::V5_26_0,
+            "5.26.0",
+            "29794f6f32e02c53c7ef47e0435fe51e5dd569cb",
+        ),
+        (
+            TransformersRelease::V5_27_0,
+            "5.27.0",
+            "dbe0f7546e32e2dc3fdc19123b303289908d2e90",
+        ),
+        (
+            TransformersRelease::V5_27_1,
+            "5.27.1",
+            "7c10499824af65dad91c0f7e0122ab6282d5994c",
+        ),
+    ];
+
+    fn red_green(seeding_scheme: TransformersSeedingScheme) -> TransformersAlgorithm {
+        TransformersAlgorithm::RedGreen {
+            prf: TransformersPrf::TorchCpuMt19937,
+            seeding_scheme,
+            hashing_key: 987_654_321,
+            vocab_size: 128,
+            greenlist_ratio: 0.25,
+            context_width: 3,
+            ignore_repeated_ngrams: true,
+            bos_token_id: Some(1),
+        }
+    }
+
+    #[test]
+    fn release_names_and_commits_match_upstream() {
+        for &(release, version, commit) in RELEASES {
+            assert_eq!(version.parse(), Ok(release));
+            assert_eq!(release.to_string(), version);
+            assert_eq!(release.commit(), commit, "{version}");
+        }
+        // Earlier releases compute p-values using a different approximation.
+        assert!("5.22.2".parse::<TransformersRelease>().is_err());
+    }
+
+    #[test]
+    fn resolves_both_seeding_schemes_across_releases() {
+        for (name, seeding, expected) in [
+            (
+                "lefthash",
+                TransformersSeedingScheme::LeftHash,
+                TransformersSchemeId::RedGreenLeftHashTorchCpuV1,
+            ),
+            (
+                "selfhash",
+                TransformersSeedingScheme::SelfHash,
+                TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
+            ),
+        ] {
+            assert_eq!(name.parse(), Ok(seeding));
+            assert_eq!(seeding.to_string(), name);
+            for &(release, _, _) in RELEASES {
+                let profile = TransformersProfile {
+                    release,
+                    algorithm: red_green(seeding),
+                    threshold: crate::p_value_from_z_score(3.0),
+                };
+                assert_eq!(profile.resolve(), expected, "{release} {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn formatting_redacts_the_hashing_key() {
+        let algorithm = red_green(TransformersSeedingScheme::LeftHash);
+        assert_eq!(algorithm.to_string(), "red_green");
+        for debug in [format!("{algorithm:?}"), format!("{algorithm:#?}")] {
+            assert!(debug.contains("[REDACTED]"));
+            assert!(!debug.contains("987654321"));
+        }
+    }
+
+    #[test]
+    fn cpu_prf_name_round_trips() {
+        let prf = TransformersPrf::TorchCpuMt19937;
+        assert_eq!(prf.to_string(), "torch_cpu_mt19937");
+        assert_eq!("torch_cpu_mt19937".parse(), Ok(prf));
+    }
+}

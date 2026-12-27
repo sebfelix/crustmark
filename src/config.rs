@@ -8,7 +8,7 @@
 pub enum ConfigParameter {
     /// Detection p-value threshold.
     Threshold,
-    /// Number of preceding tokens in a fixed-width context.
+    /// Fixed context width, including the target for Transformers SelfHash.
     ContextWidth,
     /// Maximum number of preceding tokens in an SGLang Gumbel context.
     ContextWindow,
@@ -26,6 +26,10 @@ pub enum ConfigParameter {
     ContextHistorySize,
     /// Number of preceding positions searched for duplicate contexts.
     DeduplicateContextsMaxHistory,
+    /// Number of vocabulary entries permuted to select the greenlist.
+    VocabSize,
+    /// Expected fraction of green tokens under the unwatermarked model.
+    GreenlistRatio,
 }
 
 /// Invalid detector settings.

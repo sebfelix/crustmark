@@ -1,0 +1,698 @@
+{
+  "engine": "transformers",
+  "version": "5.27.1",
+  "commit": "7c10499824af65dad91c0f7e0122ab6282d5994c",
+  "algorithm": "red_green",
+  "device": "cpu",
+  "torch": "2.13.0+cpu",
+  "greenlists": [
+    {
+      "vocab_size": 32,
+      "seeding_scheme": "lefthash",
+      "hashing_key": 15485863,
+      "context_width": 1,
+      "greenlist_ratio": 0.25,
+      "token_ids": [3],
+      "seed": 46457589,
+      "greenlist_ids": [
+        26,
+        31,
+        27,
+        23,
+        16,
+        17,
+        21,
+        25
+      ]
+    },
+    {
+      "vocab_size": 32,
+      "seeding_scheme": "lefthash",
+      "hashing_key": 15485863,
+      "context_width": 3,
+      "greenlist_ratio": 0.25,
+      "token_ids": [7, 11, 3],
+      "seed": 46457589,
+      "greenlist_ids": [
+        26,
+        31,
+        27,
+        23,
+        16,
+        17,
+        21,
+        25
+      ]
+    },
+    {
+      "vocab_size": 32,
+      "seeding_scheme": "lefthash",
+      "hashing_key": 1099511627779,
+      "context_width": 3,
+      "greenlist_ratio": 0.25,
+      "token_ids": [0, 31, 13],
+      "seed": 14293651161127,
+      "greenlist_ids": [
+        9,
+        4,
+        27,
+        26,
+        16,
+        31,
+        25,
+        11
+      ]
+    },
+    {
+      "vocab_size": 32,
+      "seeding_scheme": "selfhash",
+      "hashing_key": 15485863,
+      "context_width": 1,
+      "greenlist_ratio": 0.25,
+      "token_ids": [3],
+      "seed": 12974505249251180699,
+      "greenlist_ids": [
+        10,
+        0,
+        14,
+        27,
+        13,
+        9,
+        18,
+        6
+      ]
+    },
+    {
+      "vocab_size": 32,
+      "seeding_scheme": "selfhash",
+      "hashing_key": 15485863,
+      "context_width": 3,
+      "greenlist_ratio": 0.25,
+      "token_ids": [7, 11, 3],
+      "seed": 11126170155911504069,
+      "greenlist_ids": [
+        15,
+        5,
+        28,
+        8,
+        4,
+        29,
+        11,
+        16
+      ]
+    },
+    {
+      "vocab_size": 32,
+      "seeding_scheme": "selfhash",
+      "hashing_key": 1099511627779,
+      "context_width": 3,
+      "greenlist_ratio": 0.25,
+      "token_ids": [0, 31, 13],
+      "seed": 13602847781738140942,
+      "greenlist_ids": [
+        13,
+        26,
+        12,
+        17,
+        5,
+        20,
+        16,
+        14
+      ]
+    }
+  ],
+  "references": [
+    {
+      "name": "lefthash_basic",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 7,
+        "num_green_tokens": 2,
+        "green_fraction": 0.2857142857142857,
+        "z_score": 0.2182178902359924,
+        "p_value": 0.41362967328135564,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_leading_bos",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [1, 7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 7,
+        "num_green_tokens": 2,
+        "green_fraction": 0.2857142857142857,
+        "z_score": 0.2182178902359924,
+        "p_value": 0.41362967328135564,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_interior_bos",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 1, 7, 1, 3]
+      },
+      "out": {
+        "num_scored_tokens": 4,
+        "num_green_tokens": 1,
+        "green_fraction": 0.25,
+        "z_score": 0.0,
+        "p_value": 0.5,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_minimum_width_four",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 4,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [3, 5, 7, 11, 13]
+      },
+      "out": {
+        "num_scored_tokens": 1,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -0.5773502691896258,
+        "p_value": 0.7181485691746134,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_repeated",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 8]
+      },
+      "out": {
+        "num_scored_tokens": 9,
+        "num_green_tokens": 4,
+        "green_fraction": 0.4444444444444444,
+        "z_score": 1.3471506281091268,
+        "p_value": 0.08896586263412733,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_unique",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": true,
+        "z_threshold": 3.0,
+        "token_ids": [4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 8]
+      },
+      "out": {
+        "num_scored_tokens": 5,
+        "num_green_tokens": 2,
+        "green_fraction": 0.4,
+        "z_score": 0.7745966692414834,
+        "p_value": 0.21928901304049994,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_zero_key",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 0,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 7,
+        "num_green_tokens": 3,
+        "green_fraction": 0.42857142857142855,
+        "z_score": 1.091089451179962,
+        "p_value": 0.13761676203741713,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_wide_key",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 1099511627779,
+        "context_width": 4,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 4,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -1.1547005383792517,
+        "p_value": 0.8758934605050382,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_fractional_size",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 129,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.3,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 7,
+        "num_green_tokens": 2,
+        "green_fraction": 0.2857142857142857,
+        "z_score": -0.08247860988423232,
+        "p_value": 0.5328669363939076,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_empty_greenlist",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.001,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 7,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -0.08370786705565378,
+        "p_value": 0.5333556489522462,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_large_vocab",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 151936,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [2, 151935, 42, 0, 100000, 9367]
+      },
+      "out": {
+        "num_scored_tokens": 5,
+        "num_green_tokens": 2,
+        "green_fraction": 0.4,
+        "z_score": 0.7745966692414834,
+        "p_value": 0.21928901304049994,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_at_threshold",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [3, 3, 3, 3]
+      },
+      "out": {
+        "num_scored_tokens": 3,
+        "num_green_tokens": 3,
+        "green_fraction": 1.0,
+        "z_score": 3.0,
+        "p_value": 0.0013498980316300957,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "lefthash_above_threshold",
+      "in": {
+        "seeding_scheme": "lefthash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [3, 3, 3, 3, 3]
+      },
+      "out": {
+        "num_scored_tokens": 4,
+        "num_green_tokens": 4,
+        "green_fraction": 1.0,
+        "z_score": 3.464101615137755,
+        "p_value": 0.00026600275256962515,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "selfhash_basic",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 8,
+        "num_green_tokens": 1,
+        "green_fraction": 0.125,
+        "z_score": -0.8164965809277261,
+        "p_value": 0.7928919108787374,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_leading_bos",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [1, 7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 8,
+        "num_green_tokens": 1,
+        "green_fraction": 0.125,
+        "z_score": -0.8164965809277261,
+        "p_value": 0.7928919108787374,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_interior_bos",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 1, 7, 1, 3]
+      },
+      "out": {
+        "num_scored_tokens": 5,
+        "num_green_tokens": 1,
+        "green_fraction": 0.2,
+        "z_score": -0.2581988897471611,
+        "p_value": 0.6018732926311803,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_minimum_width_four",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 4,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [3, 5, 7, 11, 13]
+      },
+      "out": {
+        "num_scored_tokens": 2,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -0.8164965809277261,
+        "p_value": 0.7928919108787374,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_repeated",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 8]
+      },
+      "out": {
+        "num_scored_tokens": 10,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -1.8257418583505538,
+        "p_value": 0.9660554225690855,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_unique",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 3,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": true,
+        "z_threshold": 3.0,
+        "token_ids": [4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 8]
+      },
+      "out": {
+        "num_scored_tokens": 5,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -1.2909944487358056,
+        "p_value": 0.9016471987705266,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_zero_key",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 0,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 8,
+        "num_green_tokens": 3,
+        "green_fraction": 0.375,
+        "z_score": 0.8164965809277261,
+        "p_value": 0.20710808912126252,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_wide_key",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 1099511627779,
+        "context_width": 4,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 5,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -1.2909944487358056,
+        "p_value": 0.9016471987705266,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_fractional_size",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 129,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.3,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 8,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -1.851640199545103,
+        "p_value": 0.9679612467744703,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_empty_greenlist",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.001,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [7, 11, 13, 7, 11, 17, 0, 127]
+      },
+      "out": {
+        "num_scored_tokens": 8,
+        "num_green_tokens": 0,
+        "green_fraction": 0.0,
+        "z_score": -0.08948747402853656,
+        "p_value": 0.5356527460393661,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_large_vocab",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 151936,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [2, 151935, 42, 0, 100000, 9367]
+      },
+      "out": {
+        "num_scored_tokens": 6,
+        "num_green_tokens": 4,
+        "green_fraction": 0.6666666666666666,
+        "z_score": 2.3570226039551585,
+        "p_value": 0.00921106272704951,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_at_threshold",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [3, 3, 3]
+      },
+      "out": {
+        "num_scored_tokens": 3,
+        "num_green_tokens": 3,
+        "green_fraction": 1.0,
+        "z_score": 3.0,
+        "p_value": 0.0013498980316300957,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "selfhash_above_threshold",
+      "in": {
+        "seeding_scheme": "selfhash",
+        "vocab_size": 128,
+        "bos_token_id": 1,
+        "hashing_key": 15485863,
+        "context_width": 1,
+        "greenlist_ratio": 0.25,
+        "ignore_repeated_ngrams": false,
+        "z_threshold": 3.0,
+        "token_ids": [3, 3, 3, 3, 3]
+      },
+      "out": {
+        "num_scored_tokens": 5,
+        "num_green_tokens": 5,
+        "green_fraction": 1.0,
+        "z_score": 3.8729833462074166,
+        "p_value": 5.375558836475041e-05,
+        "is_watermarked": true
+      }
+    }
+  ]
+}

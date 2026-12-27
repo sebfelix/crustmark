@@ -15,6 +15,7 @@ The Rust test suite reads the checked-in JSON files without running Python.
 
 | Generator | Inputs and outputs | Runtime |
 | --- | --- | --- |
+| [Transformers Red-Green](transformers/README.md) | Generate CPU token and Qwen references or replay both across releases | CPU, Transformers, PyTorch, model weights only for text generation |
 | [vLLM dual-key](vllm/generate_dual_key.py) | Checks an existing `gumbel.json` and writes `dual_key_gumbel.json` for six alpha values | CPU, vLLM detector |
 | [SGLang Gumbel](sglang/generate_gumbel.py) | Creates both Gumbel token fixtures for each pinned release | CPU, msgspec |
 | [SGLang SynthID](sglang/generate_synthid.py) | Records per-token hashes, g-values and the scoring mask | CPU, PyTorch |
