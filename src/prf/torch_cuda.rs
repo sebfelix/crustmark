@@ -135,11 +135,61 @@ fn stable_order(keys: &[u64]) -> Vec<u32> {
     order
 }
 
+/// Shuffles one group of equal keys in place using CUDA's Fisher-Yates order.
+///
+/// The group's start position in the sorted permutation selects the Philox
+/// subsequence. Draws begin after the `blocks` consumed by key generation.
+fn shuffle_group(group: &mut [u32], seed: u64, start: u32, blocks: u32) {
+    let mut words = [0_u32; 4];
+    for (draw, i) in (1..group.len()).rev().enumerate() {
+        // Each block supplies four consecutive swaps.
+        if draw % 4 == 0 {
+            words = philox_words(seed, start, blocks + (draw / 4) as u32);
+        }
+        let word = words[draw % 4];
+        let j = word as usize % (i + 1);
+        group.swap(i, j);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, sort_keys, stable_order,
+        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, shuffle_group, sort_keys,
+        stable_order,
     };
+
+    #[test]
+    fn leaves_empty_and_singleton_groups_unchanged() {
+        shuffle_group(&mut [], 58, 6, 1);
+        let mut group = [42];
+        shuffle_group(&mut group, 58, 6, 1);
+        assert_eq!(group, [42]);
+    }
+
+    #[test]
+    fn reproduces_the_recorded_cuda_tie_at_position_six() {
+        let mut order = stable_order(&sort_keys(32, 58, 30_720));
+        assert_eq!(&order[6..8], &[0, 5]);
+        shuffle_group(&mut order[6..8], 58, 6, 1);
+        assert_eq!(&order[..12], &[13, 25, 11, 3, 26, 6, 5, 0, 10, 20, 28, 31]);
+    }
+
+    #[test]
+    fn advances_philox_after_every_four_swaps() {
+        // Synthetic ties from cuda_probe.py's permute, with token IDs rebased
+        // to zero. Groups of six and ten need the next block for the final swap.
+        for expected in [
+            &[4, 0, 1, 3, 2][..],
+            &[2, 1, 3, 5, 0, 4],
+            &[6, 5, 3, 2, 1, 0, 8, 7, 4],
+            &[0, 8, 7, 3, 6, 5, 9, 4, 1, 2],
+        ] {
+            let mut group: Vec<u32> = (0..expected.len() as u32).collect();
+            shuffle_group(&mut group, 58, 6, 1);
+            assert_eq!(group, expected);
+        }
+    }
 
     #[test]
     fn matches_word_order_for_the_first_cuda_probe_tie() {
