@@ -1,7 +1,7 @@
 use super::Evaluation;
 use crate::context::TransformersContextPolicy;
-use crate::prf::torch_cpu::is_green;
 use crate::prf::transformers::{SelfHash, lefthash_seed};
+use crate::prf::{torch_cpu, torch_cuda};
 use crate::{
     BuildError, ConfigParameter, DetectionDetails, TransformersAlgorithm, TransformersPrf,
     TransformersProfile, TransformersSeedingScheme, p_value_from_z_score,
@@ -44,8 +44,10 @@ impl SeedGenerator {
     }
 }
 
-/// Reusable state for Transformers Red-Green detection on CPU.
+/// Reusable state for detecting Transformers Red-Green watermarks generated
+/// with PyTorch CPU or CUDA permutations.
 pub(super) struct TransformersDetector {
+    prf: TransformersPrf,
     seed_generator: SeedGenerator,
     context: TransformersContextPolicy,
     vocab_size: u32,
@@ -82,6 +84,7 @@ impl TransformersDetector {
 
         let greenlist_size = ((*vocab_size as f64) * greenlist_ratio) as u32;
         Ok(Self {
+            prf: *prf,
             seed_generator: SeedGenerator::new(*seeding_scheme, *hashing_key, *prf),
             context: TransformersContextPolicy {
                 context_width: *context_width,
@@ -93,6 +96,22 @@ impl TransformersDetector {
             greenlist_size,
             greenlist_ratio: *greenlist_ratio,
         })
+    }
+
+    /// Replays the generating device's greenlist selection for one target.
+    fn is_green(&self, seed: u64, token_id: u32) -> bool {
+        match self.prf {
+            TransformersPrf::TorchCpuMt19937 => {
+                torch_cpu::is_green(self.vocab_size, self.greenlist_size, seed, token_id)
+            }
+            TransformersPrf::TorchCudaPhilox { thread_capacity } => torch_cuda::is_green(
+                self.vocab_size,
+                self.greenlist_size,
+                seed,
+                token_id,
+                thread_capacity,
+            ),
+        }
     }
 
     /// Returns `(num_scored_tokens, num_green_tokens)` after BOS removal and
@@ -108,12 +127,7 @@ impl TransformersDetector {
             let target = window
                 .last()
                 .expect("Scored windows always contain a target");
-            num_green_tokens += usize::from(is_green(
-                self.vocab_size,
-                self.greenlist_size,
-                seed,
-                *target,
-            ));
+            num_green_tokens += usize::from(self.is_green(seed, *target));
             num_scored_tokens += 1;
         }
 

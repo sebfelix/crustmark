@@ -22,6 +22,78 @@ fn settings(seeding_scheme: TransformersSeedingScheme) -> TransformersProfile {
     }
 }
 
+fn cuda_profile(scheme: TransformersSeedingScheme, thread_capacity: u32) -> Profile {
+    let mut profile = settings(scheme);
+    let TransformersAlgorithm::RedGreen {
+        prf, vocab_size, ..
+    } = &mut profile.algorithm
+    else {
+        panic!("expected Red-Green profile")
+    };
+    *prf = TransformersPrf::TorchCudaPhilox { thread_capacity };
+    *vocab_size = 32;
+    Profile::Transformers(profile)
+}
+
+#[test]
+fn cuda_rejects_zero_capacity_before_building_the_seed_generator() {
+    for scheme in [
+        TransformersSeedingScheme::LeftHash,
+        TransformersSeedingScheme::SelfHash,
+    ] {
+        let profile = cuda_profile(scheme, 0);
+        assert!(resolve(&profile).is_ok());
+        assert_eq!(
+            WatermarkDetector::from_profile(&profile).err(),
+            Some(BuildError::Config(ConfigError::Zero {
+                parameter: ConfigParameter::ThreadCapacity,
+            }))
+        );
+    }
+}
+
+#[test]
+fn cuda_lefthash_matches_the_recorded_greenlist_after_bos_removal() {
+    let profile = cuda_profile(TransformersSeedingScheme::LeftHash, 30_720);
+    let detector = WatermarkDetector::from_profile(&profile).unwrap();
+    // Transformers 5.27.1, PyTorch 2.13 CUDA, predecessor 3.
+    let green = [10, 23, 14, 0, 6, 19, 5, 30];
+    for target in 0..32 {
+        let result = detector.detect(&[1, 3, target]);
+        assert_eq!(result.num_scored_tokens, 1);
+        assert!(
+            matches!(
+                result.details,
+                Some(DetectionDetails::RedGreen { num_green_tokens, .. })
+                    if num_green_tokens == usize::from(green.contains(&target))
+            ),
+            "target = {target}"
+        );
+    }
+}
+
+#[test]
+fn cuda_selfhash_uses_each_candidate_to_seed_its_own_greenlist() {
+    let profile = cuda_profile(TransformersSeedingScheme::SelfHash, 30_720);
+    let detector = WatermarkDetector::from_profile(&profile).unwrap();
+    // cuda_probe.py replay with the GPU-verified table and context width 1.
+    // These are the candidates present in their own greenlists.
+    let hits = [12, 14, 18, 21, 24, 27, 28, 30];
+    for target in 0..32 {
+        // Token 3 is a recorded miss. The extra token satisfies the minimum length.
+        let result = detector.detect(&[3, target]);
+        assert_eq!(result.num_scored_tokens, 2);
+        assert!(
+            matches!(
+                result.details,
+                Some(DetectionDetails::RedGreen { num_green_tokens, .. })
+                    if num_green_tokens == usize::from(hits.contains(&target))
+            ),
+            "target = {target}"
+        );
+    }
+}
+
 #[test]
 fn profile_resolves_both_schemes_and_preserves_release_commit() {
     for (scheme, expected) in [

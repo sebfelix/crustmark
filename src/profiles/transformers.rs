@@ -166,8 +166,12 @@ impl TryFrom<&str> for TransformersPrf {
 pub enum TransformersSchemeId {
     /// Red-Green with `lefthash` and PyTorch CPU permutations.
     RedGreenLeftHashTorchCpuV1,
+    /// Red-Green with `lefthash` and PyTorch CUDA permutations.
+    RedGreenLeftHashTorchCudaV1,
     /// Red-Green with `selfhash` and PyTorch CPU permutations.
     RedGreenSelfHashTorchCpuV1,
+    /// Red-Green with `selfhash` and PyTorch CUDA permutations.
+    RedGreenSelfHashTorchCudaV1,
 }
 
 /// Transformers watermarking algorithms.
@@ -277,28 +281,32 @@ impl TransformersProfile {
     ///
     /// # Errors
     ///
-    /// Returns [`ResolveError::UnsupportedProfile`] for CUDA profiles, release candidates and
+    /// Returns [`ResolveError::UnsupportedProfile`] for release candidates and
     /// versions outside the stable range `5.23.0..5.28.0` (exclusive end).
     pub fn resolve(&self) -> Result<TransformersSchemeId, ResolveError> {
         if !self.release.version.in_stable_range(SUPPORTED_RELEASES) {
             return Err(ResolveError::UnsupportedProfile);
         }
 
-        Ok(match &self.algorithm {
-            TransformersAlgorithm::RedGreen {
-                prf: TransformersPrf::TorchCpuMt19937,
-                seeding_scheme: TransformersSeedingScheme::LeftHash,
-                ..
-            } => TransformersSchemeId::RedGreenLeftHashTorchCpuV1,
-            TransformersAlgorithm::RedGreen {
-                prf: TransformersPrf::TorchCpuMt19937,
-                seeding_scheme: TransformersSeedingScheme::SelfHash,
-                ..
-            } => TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
-            TransformersAlgorithm::RedGreen {
-                prf: TransformersPrf::TorchCudaPhilox { .. },
-                ..
-            } => return Err(ResolveError::UnsupportedProfile),
+        let TransformersAlgorithm::RedGreen {
+            prf,
+            seeding_scheme,
+            ..
+        } = &self.algorithm;
+
+        Ok(match (seeding_scheme, prf) {
+            (TransformersSeedingScheme::LeftHash, TransformersPrf::TorchCpuMt19937) => {
+                TransformersSchemeId::RedGreenLeftHashTorchCpuV1
+            }
+            (TransformersSeedingScheme::SelfHash, TransformersPrf::TorchCpuMt19937) => {
+                TransformersSchemeId::RedGreenSelfHashTorchCpuV1
+            }
+            (TransformersSeedingScheme::LeftHash, TransformersPrf::TorchCudaPhilox { .. }) => {
+                TransformersSchemeId::RedGreenLeftHashTorchCudaV1
+            }
+            (TransformersSeedingScheme::SelfHash, TransformersPrf::TorchCudaPhilox { .. }) => {
+                TransformersSchemeId::RedGreenSelfHashTorchCudaV1
+            }
         })
     }
 }
@@ -465,22 +473,30 @@ mod tests {
     }
 
     #[test]
-    fn cuda_profiles_cannot_resolve_to_cpu_schemes() {
-        for scheme in [
-            TransformersSeedingScheme::LeftHash,
-            TransformersSeedingScheme::SelfHash,
+    fn cuda_scheme_ids_depend_on_seeding_but_not_thread_capacity() {
+        for (scheme, expected) in [
+            (
+                TransformersSeedingScheme::LeftHash,
+                TransformersSchemeId::RedGreenLeftHashTorchCudaV1,
+            ),
+            (
+                TransformersSeedingScheme::SelfHash,
+                TransformersSchemeId::RedGreenSelfHashTorchCudaV1,
+            ),
         ] {
-            let mut algorithm = red_green(scheme);
-            let TransformersAlgorithm::RedGreen { prf, .. } = &mut algorithm;
-            *prf = TransformersPrf::TorchCudaPhilox {
-                thread_capacity: 30_720,
-            };
-            let profile = TransformersProfile {
-                release: TransformersRelease::V5_27_1,
-                algorithm,
-                threshold: 0.01,
-            };
-            assert_eq!(profile.resolve(), Err(ResolveError::UnsupportedProfile));
+            for thread_capacity in [30_720, 98_304] {
+                let mut algorithm = red_green(scheme);
+                let TransformersAlgorithm::RedGreen { prf, .. } = &mut algorithm;
+                *prf = TransformersPrf::TorchCudaPhilox { thread_capacity };
+                for &(release, _, _) in RELEASES {
+                    let profile = TransformersProfile {
+                        release,
+                        algorithm: algorithm.clone(),
+                        threshold: 0.01,
+                    };
+                    assert_eq!(profile.resolve(), Ok(expected), "{release} {scheme}");
+                }
+            }
         }
     }
 }
