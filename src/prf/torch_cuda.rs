@@ -167,6 +167,44 @@ impl SortKey {
     }
 }
 
+/// Checks whether `token_id` is in the first `greenlist_size` entries of
+/// the CUDA permutation without allocating a vocabulary-sized buffer.
+///
+/// Requires `greenlist_size <= vocab_size`. Returns false for out-of-range
+/// tokens or zero thread capacity. Uses constant space and linear worst-case time.
+pub(crate) fn is_green(
+    vocab_size: u32,
+    greenlist_size: u32,
+    seed: u64,
+    token_id: u32,
+    thread_capacity: u32,
+) -> bool {
+    debug_assert!(greenlist_size <= vocab_size);
+    if thread_capacity == 0 || token_id >= vocab_size || greenlist_size == 0 {
+        return false;
+    }
+    if greenlist_size == vocab_size {
+        return true;
+    }
+
+    let key = SortKey::new(vocab_size);
+    let pivot = key.at(seed, token_id, thread_capacity);
+    let keys = key.iter(vocab_size, seed, thread_capacity);
+
+    match green_by_rank(keys, pivot, vocab_size, greenlist_size) {
+        RankDecision::Green => true,
+        RankDecision::Red => false,
+        RankDecision::Tie { start, len } => {
+            // Only a tie spanning the cutoff requires replaying the shuffle.
+            let position = key.tie_position(seed, token_id, thread_capacity, pivot);
+            let blocks = vocab_size.div_ceil(thread_capacity).div_ceil(2);
+            let shuffled = shuffled_position(position, len as usize, seed, start, blocks);
+
+            (start + shuffled as u32) < greenlist_size
+        }
+    }
+}
+
 /// Generates CUDA randperm keys in token ID order, before sorting or breaking ties.
 ///
 /// Each Philox draw supplies two keys per thread. The first keys occupy one
@@ -341,10 +379,77 @@ fn shuffled_position(mut position: usize, len: usize, seed: u64, start: u32, blo
 #[cfg(test)]
 mod tests {
     use super::{
-        PhiloxPosition, RankDecision, SortKey, green_by_rank, key_bits, philox_pairs, philox_words,
-        randperm, shuffle_group, shuffle_swaps, shuffle_ties, shuffled_position, sort_keys,
-        stable_order,
+        PhiloxPosition, RankDecision, SortKey, green_by_rank, is_green, key_bits, philox_pairs,
+        philox_words, randperm, shuffle_group, shuffle_swaps, shuffle_ties, shuffled_position,
+        sort_keys, stable_order,
     };
+
+    #[test]
+    fn is_green_checks_token_and_capacity_before_accepting_a_full_list() {
+        assert!(!is_green(0, 0, 58, 0, 4));
+        assert!(!is_green(8, 8, 58, 8, 4));
+        assert!(!is_green(8, 8, 58, 0, 0));
+        assert!(!is_green(8, 0, 58, 0, 4));
+        assert!(is_green(8, 8, 58, 7, 4));
+    }
+
+    #[test]
+    fn is_green_matches_every_prefix_of_small_cuda_permutations() {
+        // Include partial blocks, a three-way tie (seed 1267, capacity 4)
+        // and a capacity larger than the entire vocabulary.
+        for capacity in [1, 4, 30_720] {
+            for n in [1, 2, 7, 8, 9, 17, 32] {
+                for seed in [0, 58, 97, 1267, (1 << 40) + 3, u64::MAX] {
+                    let order = randperm(n, seed, capacity);
+                    for (rank, &id) in order.iter().enumerate() {
+                        for size in 0..=n {
+                            assert_eq!(
+                                is_green(n, size, seed, id, capacity),
+                                rank < size as usize,
+                                "n={n}, size={size}, seed={seed}, id={id}, capacity={capacity}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn is_green_matches_recorded_transformers_cuda_greenlists() {
+        // Complete 25% greenlists from LeftHash and SelfHash with the seeds
+        // observed by cuda_probe.py after the processor seeded its generator.
+        for (seed, green) in [
+            (46_457_589, [10, 23, 14, 0, 6, 19, 5, 30]),
+            (12_203_387_435_257_434_475, [1, 13, 29, 16, 23, 0, 18, 30]),
+        ] {
+            for id in 0..32 {
+                assert_eq!(
+                    is_green(32, 8, seed, id, 30_720),
+                    green.contains(&id),
+                    "seed={seed}, id={id}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn is_green_resolves_recorded_ties_on_both_sides_of_the_key_width_switch() {
+        for (n, seed, ids) in [
+            (32, 58, [0, 5]),
+            (30_083, 16, [1_014, 22_781]),
+            (30_084, 13, [62, 20_183]),
+        ] {
+            let order = randperm(n, seed, 30_720);
+            // All three recorded shuffles reverse the two tied tokens.
+            let start = order
+                .windows(2)
+                .position(|pair| pair == [ids[1], ids[0]])
+                .unwrap() as u32;
+            assert!(is_green(n, start + 1, seed, ids[1], 30_720));
+            assert!(!is_green(n, start + 1, seed, ids[0], 30_720));
+        }
+    }
 
     #[test]
     fn stops_as_soon_as_the_greenlist_is_full_of_smaller_keys() {
