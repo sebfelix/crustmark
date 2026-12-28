@@ -95,6 +95,17 @@ impl SortKey {
         };
         reduced & self.mask
     }
+
+    /// Computes one token's sort key without generating the full permutation.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `thread_capacity` is zero.
+    fn at(&self, seed: u64, token_id: u32, thread_capacity: u32) -> u64 {
+        let pos = PhiloxPosition::new(token_id, thread_capacity);
+        let pairs = philox_pairs(seed, pos.thread, pos.block);
+        self.apply(pairs[pos.pair])
+    }
 }
 
 /// Generates CUDA randperm keys in token ID order, before sorting or breaking ties.
@@ -360,6 +371,43 @@ mod tests {
     fn returns_no_keys_for_empty_input_or_zero_capacity() {
         assert!(sort_keys(0, 58, 4).is_empty());
         assert!(sort_keys(8, 58, 0).is_empty());
+    }
+
+    #[test]
+    fn direct_lookup_alternates_pairs_for_both_key_widths() {
+        // Thread zero across four passes, from cuda_probe.py's random_keys.
+        for (n, capacity, expected) in [
+            (32, 4, [2_497, 925, 330, 335]),
+            (
+                128_256,
+                30_720,
+                [
+                    43_564_027_606,
+                    84_715_178_314,
+                    103_114_093_554,
+                    99_485_494_072,
+                ],
+            ),
+        ] {
+            let key = SortKey::new(n);
+            let actual = [0, 1, 2, 3].map(|pass| key.at(15_485_863, pass * capacity, capacity));
+            assert_eq!(actual, expected, "n = {n}");
+        }
+    }
+
+    #[test]
+    fn direct_lookup_matches_bulk_keys_across_the_width_boundary() {
+        let seed = (1 << 40) + 3;
+        for n in [30_083, 30_084] {
+            let key = SortKey::new(n);
+            for (id, expected) in sort_keys(n, seed, 1024).into_iter().enumerate() {
+                assert_eq!(
+                    key.at(seed, id as u32, 1024),
+                    expected,
+                    "n = {n}, id = {id}"
+                );
+            }
+        }
     }
 
     #[test]
