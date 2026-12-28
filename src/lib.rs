@@ -201,8 +201,8 @@ pub use profiles::{
     SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
     TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm,
     TransformersPrf, TransformersProfile, TransformersRelease, TransformersSchemeId,
-    TransformersSeedingScheme, Version, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease,
-    VllmSchemeId, resolve,
+    TransformersSeedingScheme, Version, VersionParseError, VllmAlgorithm, VllmPrf, VllmProfile,
+    VllmRelease, VllmSchemeId, resolve,
 };
 
 pub use config::{ConfigError, ConfigParameter};

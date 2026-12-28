@@ -26,6 +26,30 @@ pub struct Version {
     pub rc: Option<u32>,
 }
 
+/// Failure to parse a [`Version`] from text.
+///
+/// Provider support is checked separately when resolving a profile.
+///
+/// ```
+/// use crustmark::VersionParseError;
+///
+/// let error: &dyn std::error::Error = &VersionParseError::InvalidFormat;
+/// assert!(error.to_string().contains("major.minor.patch"));
+/// ```
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum VersionParseError {
+    /// The version has too few or too many dot-separated components.
+    #[error("Expected a version in the format major.minor.patch or major.minor.patchrcN.")]
+    InvalidFormat,
+    /// A major, minor or patch component is invalid or exceeds [`u32::MAX`].
+    #[error("Expected each version component to be an unsigned 32-bit decimal integer.")]
+    InvalidNumber,
+    /// The number after `rc` is missing, invalid or exceeds [`u32::MAX`].
+    #[error("Expected an unsigned 32-bit decimal integer after 'rc'.")]
+    InvalidReleaseCandidate,
+}
+
 impl Version {
     /// Creates a stable version with the given major, minor and patch numbers.
     ///

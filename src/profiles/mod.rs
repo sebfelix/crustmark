@@ -13,7 +13,7 @@ pub use transformers::{
     TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
     TransformersSchemeId, TransformersSeedingScheme,
 };
-pub use version::Version;
+pub use version::{Version, VersionParseError};
 pub use vllm::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId};
 
 /// Algorithm semantics shared by compatible provider releases.
