@@ -120,9 +120,46 @@ fn sort_keys(n: u32, seed: u64, thread_capacity: u32) -> Vec<u64> {
     keys
 }
 
+/// Returns token IDs in ascending key order before CUDA shuffles ties.
+/// Equal keys retain their original token ID order.
+fn stable_order(keys: &[u64]) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..keys.len() as u32).collect();
+    order.sort_by_key(|token_id| keys[*token_id as usize]);
+    order
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PhiloxPosition, SortKey, key_bits, philox_pairs, sort_keys};
+    use super::{PhiloxPosition, SortKey, key_bits, philox_pairs, sort_keys, stable_order};
+
+    #[test]
+    fn orders_empty_and_single_token_inputs() {
+        assert!(stable_order(&[]).is_empty());
+        assert_eq!(stable_order(&[u64::MAX]), [0]);
+    }
+
+    #[test]
+    fn preserves_token_order_within_equal_keys() {
+        assert_eq!(stable_order(&[42, 17, 42, 10]), [3, 1, 0, 2]);
+        let keys: Vec<_> = (0..128).map(|id| id % 2).collect();
+        let expected: Vec<u32> = (0..128).step_by(2).chain((1..128).step_by(2)).collect();
+        assert_eq!(stable_order(&keys), expected);
+    }
+
+    #[test]
+    fn compares_all_bits_of_unsigned_keys() {
+        assert_eq!(stable_order(&[u64::MAX, 1 << 32, 1, 0]), [3, 2, 1, 0]);
+    }
+
+    #[test]
+    fn matches_cuda_permutation_prefix_when_keys_are_distinct() {
+        // The probe recorded no ties for this seed, so the stable order is final.
+        let keys = sort_keys(32, 0, 30_720);
+        assert_eq!(
+            &stable_order(&keys)[..12],
+            &[7, 3, 17, 1, 23, 27, 19, 9, 25, 15, 21, 0]
+        );
+    }
 
     #[test]
     fn returns_no_keys_for_empty_input_or_zero_capacity() {
