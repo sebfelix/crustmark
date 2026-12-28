@@ -106,7 +106,7 @@ impl SortKey {
 /// Returns an empty vector if `n` or `thread_capacity` is zero.
 fn sort_keys(n: u32, seed: u64, thread_capacity: u32) -> Vec<u64> {
     if thread_capacity == 0 {
-        return [].to_vec();
+        return Vec::new();
     }
 
     let sort_key = SortKey::new(n);
@@ -167,12 +167,97 @@ fn shuffle_ties(keys: &[u64], order: &mut [u32], seed: u64, blocks: u32) {
     }
 }
 
+/// Reproduces PyTorch 2.13 CUDA `randperm` for a freshly seeded generator.
+///
+/// `thread_capacity` is the generating GPU's SM count times its maximum
+/// resident threads per SM. Returns an empty vector for zero size or capacity.
+fn randperm(n: u32, seed: u64, thread_capacity: u32) -> Vec<u32> {
+    if thread_capacity == 0 || n == 0 {
+        return Vec::new();
+    }
+
+    // Each Philox block supplies two passes over the threads. A partial
+    // final pass still consumes the block before the tie shuffle starts.
+    let blocks = n.div_ceil(thread_capacity).div_ceil(2);
+
+    let keys = sort_keys(n, seed, thread_capacity);
+    let mut order = stable_order(&keys);
+    shuffle_ties(&keys, &mut order, seed, blocks);
+    order
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, shuffle_group, shuffle_ties,
-        sort_keys, stable_order,
+        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, randperm, shuffle_group,
+        shuffle_ties, sort_keys, stable_order,
     };
+
+    // cuda_probe.py fingerprints both keys and token IDs as little-endian
+    // 64-bit integers. Stream the values to avoid a second full-size buffer.
+    fn fingerprint(values: impl IntoIterator<Item = u64>) -> String {
+        use sha2::{Digest, Sha256};
+        use std::fmt::Write;
+
+        let mut digest = Sha256::new();
+        for value in values {
+            digest.update(value.to_le_bytes());
+        }
+        let mut hex = String::with_capacity(64);
+        for byte in digest.finalize() {
+            write!(hex, "{byte:02x}").unwrap();
+        }
+        hex
+    }
+
+    #[test]
+    fn randperm_handles_empty_inputs_and_zero_capacity() {
+        assert!(randperm(0, 58, 4).is_empty());
+        assert!(randperm(8, 58, 0).is_empty());
+        assert!(randperm(0, 58, 0).is_empty());
+        assert_eq!(randperm(1, 58, 4), [0]);
+    }
+
+    #[test]
+    fn randperm_counts_partial_blocks_before_shuffling_ties() {
+        // Synthetic probe cases with four threads. The last key starts
+        // a new block in both cases, changing the order of the tied IDs.
+        assert_eq!(randperm(9, 97, 4), [1, 3, 2, 8, 5, 7, 0, 6, 4]);
+        assert_eq!(
+            randperm(17, 41, 4),
+            [8, 2, 14, 6, 4, 16, 1, 3, 15, 13, 11, 10, 0, 12, 7, 5, 9]
+        );
+    }
+
+    #[test]
+    fn randperm_matches_complete_cuda_permutations() {
+        // Recorded by tests/reference_generators/transformers/cuda_probe.py
+        // on an RTX PRO 1000 Blackwell laptop GPU with PyTorch 2.13.0+cu130.
+        // Each row contains n, seed and the observed permutation's SHA-256.
+        #[rustfmt::skip]
+        let cases = [
+            (32, 0, "3e0492068818d2d1d460bb62d702e572a0cd5aa9bd6494bb2aed2b485969f27f"),
+            (32, 58, "9757f4b7b94cd19c8cbea6a8f6f591679907e4f2141800c3d447d4ec03187c52"),
+            (128, 15_485_863, "af381f577b71f9dc0c410fed740347c1e51375fcb6efeef5c83872e8e67f2649"),
+            (129, 1_099_511_627_779, "cb4afd72f88dd5d40b98a717e4346ae268c432bad262c228a1d3417f63269384"),
+            (30_083, 16, "184470f135715b165fe898cede1b40f142d99220ec463814199bca35ebf22434"),
+            (30_084, 13, "70c3450c2828b4224bcf80700f4476302832f2eb1e508eb8946fa45f16382edb"),
+            (32_000, 15_485_863, "79b7d3935218d02cedb9d25002747b08081636e393ed10ae1f99d8e7d632fcff"),
+            (50_257, 15_485_863, "b458bcf5eb2b07a4b21d7ae72a47726fff7eb48ea5e44b6e75182b89f96c41ed"),
+            (128_256, 1_099_511_627_779, "60d9f2001701f3988f06fa11c6fe7dce20b1e0f0369f62c74c07a978f0f9dffe"),
+            (151_936, 15_485_863, "2fd05ce1a7282b1b6afd01f39afe39c5ad9e243e6a81d6843e2c519d283fbe3f"),
+            (1_000_003, 15_485_863, "8c010b41eb8eb061d13586e4e260f12486509366a1dfc97f999752c6f7c38032"),
+            (1_000_003, 1_099_511_627_779, "ce98a10e89a9bd8a5472a69acfcdf11c549a7adee447670d8b341cb854d7427d"),
+        ];
+        for (n, seed, expected) in cases {
+            let order = randperm(n, seed, 30_720);
+            assert_eq!(
+                fingerprint(order.into_iter().map(u64::from)),
+                expected,
+                "n = {n}, seed = {seed}"
+            );
+        }
+    }
 
     #[test]
     fn leaves_empty_and_distinct_key_orders_unchanged() {
@@ -301,21 +386,9 @@ mod tests {
 
     #[test]
     fn matches_cuda_probe_across_multiple_philox_blocks() {
-        use sha2::{Digest, Sha256};
-
-        // PyTorch 2.13 on the RTX PRO 1000 laptop GPU, 20 SMs × 1,536 threads.
-        // The probe hashes unsorted keys as little-endian 64-bit integers.
-        let mut digest = Sha256::new();
-        for key in sort_keys(128_256, (1 << 40) + 3, 30_720) {
-            digest.update(key.to_le_bytes());
-        }
         assert_eq!(
-            digest.finalize().as_slice(),
-            &[
-                0x8d, 0x77, 0xac, 0x92, 0xfa, 0x8c, 0x5b, 0x32, 0x25, 0xa6, 0xa4, 0x94, 0x05, 0x04,
-                0x83, 0x6e, 0x28, 0x13, 0x8a, 0x5a, 0xcb, 0x86, 0x33, 0x9d, 0x4a, 0x0a, 0xe2, 0x2e,
-                0x09, 0x27, 0xba, 0x76,
-            ]
+            fingerprint(sort_keys(128_256, (1 << 40) + 3, 30_720)),
+            "8d77ac92fa8c5b3225a6a4940504836e28138a5acb86339d4a0ae22e0927ba76"
         );
     }
 
