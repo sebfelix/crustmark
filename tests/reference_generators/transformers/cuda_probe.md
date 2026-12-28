@@ -15,15 +15,19 @@ following commands in the directory containing the script.
 ```sh
 uv venv --python 3.12
 uv pip install --torch-backend=cu130 "torch==2.13.0" "transformers==5.27.1" numpy
-.venv/bin/python cuda_probe.py
+.venv/bin/python cuda_probe.py --all-gpus
 ```
 
-In an existing environment, run `python cuda_probe.py`. Use `--gpu 1` to
-select a second visible GPU. Give each run a distinct `--output` filename
-if collecting multiple reports. No model is downloaded.
+In an existing environment, run `python cuda_probe.py --all-gpus`. This
+also works on a single GPU. Each visible CUDA device runs in its own
+process, one at a time. The script updates **cuda-results-all.json** after
+each device. It respects `CUDA_VISIBLE_DEVICES` and uses local device indices.
+For a single-device report, `--gpu 1` selects the second visible GPU and
+writes `cuda-results.json`. Use `--output` to keep multiple runs.
 
-Keep **cuda-results.json** even if the script exits with status 1. It
-records mismatches for diagnosis. The report includes
+Keep the JSON even if the script exits with status 1. It records
+mismatches for diagnosis. If a device fails before producing measurements,
+its entry contains the process exit code. The report includes
 GPU model, SM count, threads per SM and software versions. It contains no
 device UUID or local paths. Seeds and token IDs are public test values.
 
@@ -53,6 +57,8 @@ root, install NumPy and run the following command.
 ```sh
 python tests/reference_generators/transformers/cuda_probe.py --check tests/reference_generators/transformers/cuda.results.json
 ```
+
+For a multi-device run, pass `--check cuda-results-all.json` instead.
 
 The check uses the reported device geometry to regenerate the sort keys,
 permutations, SelfHash tables, seeds and ordered greenlists. It compares

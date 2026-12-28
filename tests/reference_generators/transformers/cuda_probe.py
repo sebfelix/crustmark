@@ -2,8 +2,8 @@
 
 Run with Python 3.12, NumPy, CUDA PyTorch 2.13.0 and Transformers 5.27.1.
 No repository, model or network is needed after installing dependencies.
-Run "python cuda_probe.py" on an NVIDIA GPU and keep cuda-results.json even
-if comparisons fail. The --check and --simulate modes only require NumPy.
+Run "python cuda_probe.py --all-gpus" and keep cuda-results-all.json even if
+comparisons fail. The --check and --simulate modes only require NumPy.
 """
 
 import argparse
@@ -11,7 +11,9 @@ import hashlib
 import json
 import math
 import platform
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -196,6 +198,27 @@ def run(capacity, device):
 def check(path):
     """Recompute the probe suite from the GPU geometry, without trusting saved pass flags."""
     data = json.loads(path.read_text(encoding="utf-8"))
+    if data["mode"] != "cuda_all":
+        check_device(data)
+        return
+    devices = data["devices"]
+    if not devices or len(devices) != data["device_count"]:
+        raise ValueError(f"Incomplete GPU report: {len(devices)}/{data['device_count']}")
+    failures = []
+    for index, result in enumerate(devices):
+        print(f"GPU {index}: {result.get('gpu', 'no measurements')}")
+        if result["index"] != index or "exit_code" in result:
+            failures.append(f"GPU {index}: missing measurements")
+            continue
+        try:
+            check_device(result)
+        except ValueError as error:
+            failures.append(f"GPU {index}: {error}")
+    if failures:
+        raise ValueError("\n".join(failures))
+
+
+def check_device(data):
     capacity = data["sm_count"] * (data["threads_per_sm"] // 256) * 256
     if data["mode"] != "cuda" or capacity <= 0 or capacity != data["capacity"]:
         raise ValueError("Expected a CUDA report with consistent device geometry")
@@ -232,13 +255,42 @@ def check(path):
         print(f"{group}: {len(expected[group])} replayed on CPU")
 
 
+def save(report, output):
+    output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    print(f"Saved {output}", flush=True)
+
+
+def all_gpus(count, output):
+    """Isolate CUDA contexts and preserve earlier measurements if a device fails."""
+    report = dict(mode="cuda_all", device_count=count, devices=[], ok=False)
+    with tempfile.TemporaryDirectory() as directory:
+        for index in range(count):
+            print(f"Testing GPU {index} ({index + 1}/{count})", flush=True)
+            path = Path(directory) / f"gpu-{index}.json"
+            process = subprocess.run([
+                sys.executable, str(Path(__file__).resolve()), "--gpu", str(index),
+                "--output", str(path),
+            ])
+            # A mismatch exits with status 1 but still produces a full report.
+            if path.exists():
+                result = json.loads(path.read_text(encoding="utf-8"))
+            else:
+                result = dict(exit_code=process.returncode, ok=False)
+            result["index"] = index
+            report["devices"].append(result)
+            report["ok"] = index + 1 == count and all(d["ok"] for d in report["devices"])
+            save(report, output)
+    return 0 if report["ok"] else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--simulate", action="store_true", help="CPU model only, no GPU validation")
     mode.add_argument("--check", type=Path, help="Replay a saved NVIDIA report on CPU")
     parser.add_argument("--output", type=Path, help="JSON file for the results")
-    parser.add_argument("--gpu", type=int, default=0)
+    mode.add_argument("--gpu", type=int, default=0, help="Visible CUDA device index (default 0)")
+    mode.add_argument("--all-gpus", action="store_true", help="Test all visible GPUs sequentially")
     args = parser.parse_args()
     if args.check:
         check(args.check)
@@ -254,12 +306,14 @@ def main():
             print(f"{scheme:8} n={n:6} common green tokens: {overlap}/{len(green)}")
     else:
         import torch
+        if not torch.version.cuda or not torch.cuda.is_available():
+            parser.error("CUDA unavailable. Use an NVIDIA GPU with CUDA PyTorch, or --simulate.")
+        if args.all_gpus:
+            return all_gpus(torch.cuda.device_count(), args.output or Path("cuda-results-all.json"))
         import transformers
 
         report.update(torch=str(torch.__version__), torch_commit=torch.version.git_version,
                       transformers=transformers.__version__, cuda=torch.version.cuda)
-        if not torch.version.cuda or not torch.cuda.is_available():
-            parser.error("CUDA unavailable. Use an NVIDIA GPU with CUDA PyTorch, or --simulate.")
         device = torch.device("cuda", args.gpu)
         torch.cuda.set_device(device)
         props = torch.cuda.get_device_properties(device)
@@ -275,8 +329,7 @@ def main():
             print(f"{group}: {passed}/{len(result[group])} exact matches")
         report["ok"] = all(row["ok"] for row in result["permutations"] + result["windows"])
     output = args.output or Path("simulation.json" if args.simulate else "cuda-results.json")
-    output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    print(f"Saved {output}")
+    save(report, output)
     return 0 if report.get("ok", True) else 1
 
 
