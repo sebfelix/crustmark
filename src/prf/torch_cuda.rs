@@ -197,12 +197,99 @@ fn randperm(n: u32, seed: u64, thread_capacity: u32) -> Vec<u32> {
     order
 }
 
+/// Decides greenlist membership as soon as enough keys fall strictly on
+/// either side of the target key. Returns `None` if the greenlist boundary
+/// splits the target's tie group and the shuffle must decide membership.
+///
+/// The iterator must cover all `vocab_size` keys, including `pivot`.
+/// Requires `0 < greenlist_size < vocab_size`.
+fn green_by_rank(
+    keys: impl Iterator<Item = u64>,
+    pivot: u64,
+    vocab_size: u32,
+    greenlist_size: u32,
+) -> Option<bool> {
+    let mut lower = 0_u32;
+    let mut higher = 0_u32;
+
+    for key in keys {
+        lower += u32::from(key < pivot);
+        higher += u32::from(key > pivot);
+
+        if lower >= greenlist_size {
+            return Some(false);
+        }
+        if higher >= vocab_size - greenlist_size {
+            return Some(true);
+        }
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, randperm, shuffle_group,
-        shuffle_ties, sort_keys, stable_order,
+        PhiloxPosition, SortKey, green_by_rank, key_bits, philox_pairs, philox_words, randperm,
+        shuffle_group, shuffle_ties, sort_keys, stable_order,
     };
+
+    #[test]
+    fn stops_as_soon_as_the_greenlist_is_full_of_smaller_keys() {
+        let mut keys = [1, 5, 2, 8, 9].into_iter();
+        assert_eq!(green_by_rank(&mut keys, 5, 5, 2), Some(false));
+        assert_eq!(keys.as_slice(), &[8, 9]);
+    }
+
+    #[test]
+    fn stops_as_soon_as_larger_keys_fill_the_suffix() {
+        let mut keys = [9, 8, 7, 5, 1].into_iter();
+        assert_eq!(green_by_rank(&mut keys, 5, 5, 2), Some(true));
+        assert_eq!(keys.as_slice(), &[5, 1]);
+    }
+
+    #[test]
+    fn defers_only_when_the_boundary_splits_the_target_tie() {
+        let keys = [34, 7, 42, 34, 12, 56, 68, 91];
+        let decide = |size| green_by_rank(keys.into_iter(), 34, 8, size);
+        assert_eq!(decide(2), Some(false));
+        assert_eq!(decide(3), None);
+        assert_eq!(decide(4), Some(true));
+    }
+
+    #[test]
+    fn rank_decisions_match_every_cut_of_small_sorted_inputs() {
+        // Enumerate all sequences over three key values, including all-equal inputs.
+        for n in 2..=8_u32 {
+            for mut code in 0..3_u32.pow(n) {
+                let keys: Vec<u64> = (0..n)
+                    .map(|_| {
+                        let key = code % 3;
+                        code /= 3;
+                        u64::from(key)
+                    })
+                    .collect();
+                let mut sorted = keys.clone();
+                sorted.sort_unstable();
+                for size in 1..n {
+                    let (green, red) = sorted.split_at(size as usize);
+                    for pivot in 0..3 {
+                        let expected = match (green.contains(&pivot), red.contains(&pivot)) {
+                            (true, false) => Some(true),
+                            (false, true) => Some(false),
+                            (true, true) => None,
+                            (false, false) => continue,
+                        };
+                        assert_eq!(
+                            green_by_rank(keys.iter().copied(), pivot, n, size),
+                            expected,
+                            "keys = {keys:?}, pivot = {pivot}, size = {size}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     // cuda_probe.py fingerprints both keys and token IDs as little-endian
     // 64-bit integers. Stream the values to avoid a second full-size buffer.
