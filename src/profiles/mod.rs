@@ -1,6 +1,7 @@
 mod sglang;
 mod tensorrt_llm;
 mod transformers;
+mod version;
 mod vllm;
 
 pub use sglang::{SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, SglangSchemeId};
@@ -12,6 +13,7 @@ pub use transformers::{
     TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
     TransformersSchemeId, TransformersSeedingScheme,
 };
+pub use version::Version;
 pub use vllm::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId};
 
 /// Algorithm semantics shared by compatible provider releases.
