@@ -1,7 +1,18 @@
+use std::cmp::Ordering;
+
 /// Exact upstream version, independent of provider support and verification.
 ///
-/// A release candidate precedes the stable release with the same major,
-/// minor and patch numbers. Providers opt into individual candidates explicitly.
+/// Versions sort by major, minor and patch number, then by candidate number.
+/// All candidates precede the corresponding stable release. A version range
+/// can therefore include candidates that a provider has not opted into.
+///
+/// ```
+/// use crustmark::Version;
+///
+/// assert!(Version::rc(1, 4, 0, 7) < Version::rc(1, 4, 0, 10));
+/// assert!(Version::rc(1, 4, 0, 10) < Version::new(1, 4, 0));
+/// assert!(Version::new(1, 4, 0) < Version::rc(1, 4, 1, 0));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version {
     /// Major version number.
@@ -50,9 +61,68 @@ impl Version {
     }
 }
 
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let current = (self.major, self.minor, self.patch);
+        let other_version = (other.major, other.minor, other.patch);
+        current.cmp(&other_version).then_with(|| {
+            // Option sorts None first, but the stable release follows every candidate.
+            match (self.rc, other.rc) {
+                (None, None) => Ordering::Equal,
+                (Some(a), Some(b)) => a.cmp(&b),
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
+            }
+        })
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Version;
+
+    #[test]
+    fn comparisons_follow_release_order_across_all_pairs() {
+        let releases = [
+            Version::new(1, 3, 9),
+            Version::rc(1, 4, 0, 0),
+            Version::rc(1, 4, 0, 1),
+            Version::rc(1, 4, 0, 7),
+            Version::rc(1, 4, 0, 10),
+            Version::rc(1, 4, 0, u32::MAX),
+            Version::new(1, 4, 0),
+            Version::rc(1, 4, 1, 1),
+            Version::new(1, 4, 1),
+            Version::new(2, 0, 0),
+        ];
+
+        // Check every pair against its position, including nonadjacent releases
+        // to cover transitivity and both directions of each comparison.
+        for (i, a) in releases.iter().enumerate() {
+            for (j, b) in releases.iter().enumerate() {
+                let expected = i.cmp(&j);
+                assert_eq!(a.cmp(b), expected, "{a:?} vs {b:?}");
+                assert_eq!(a.partial_cmp(b), Some(expected), "{a:?} vs {b:?}");
+                assert_eq!(a == b, expected.is_eq(), "{a:?} vs {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn half_open_range_includes_candidates_of_the_upper_bound() {
+        let range = Version::new(5, 23, 0)..Version::new(5, 28, 0);
+        assert!(!range.contains(&Version::rc(5, 23, 0, 1)));
+        assert!(range.contains(&Version::new(5, 23, 0)));
+        assert!(range.contains(&Version::new(5, 27, u32::MAX)));
+        assert!(range.contains(&Version::rc(5, 28, 0, 1)));
+        assert!(!range.contains(&Version::new(5, 28, 0)));
+    }
 
     #[test]
     fn candidate_preserves_the_full_patch_version() {
