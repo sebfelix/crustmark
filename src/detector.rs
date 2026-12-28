@@ -3,13 +3,9 @@ mod tensorrt_llm;
 mod transformers;
 mod vllm;
 
-use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
-use crate::context::SglangGumbelContextPolicy;
 use crate::statistics::gamma_survival_integer_shape;
-use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
 use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError};
-use crate::{SglangAlgorithm, SglangProfile};
 use sglang::SglangDetector;
 use tensorrt_llm::TensorRtLlmDetector;
 use transformers::TransformersDetector;
@@ -113,26 +109,8 @@ enum DetectorKind {
 impl DetectorKind {
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
-            // TensorRT-LLM algorithms
             Self::TensorRtLlm(detector) => detector.context.validate()?,
-
-            // SGLang algorithms
-            Self::Sglang(SglangDetector::Gumbel { context, .. }) => {
-                context.validate()?;
-            }
-            Self::Sglang(SglangDetector::DualKeyGumbel {
-                mixing_probability,
-                context,
-                ..
-            }) => {
-                context.validate()?;
-                ConfigParameter::MixingProbability
-                    .validate_open_probability(*mixing_probability)?;
-            }
-            Self::Sglang(SglangDetector::SynthId { context, .. }) => context.validate()?,
-
-            // vLLM and Transformers validate their settings during construction.
-            Self::Transformers(_) | Self::Vllm(_) => {}
+            Self::Transformers(_) | Self::Vllm(_) | Self::Sglang(_) => {}
         }
         Ok(())
     }
@@ -201,7 +179,11 @@ impl WatermarkDetector {
             )
             .map_err(BuildError::Config),
 
-            Profile::Sglang(profile) => Self::from_sglang_profile(profile),
+            Profile::Sglang(profile) => Self::new(
+                DetectorKind::Sglang(SglangDetector::from_profile(profile)?),
+                profile.threshold,
+            )
+            .map_err(BuildError::Config),
 
             Profile::Transformers(profile) => Self::new(
                 DetectorKind::Transformers(TransformersDetector::from_profile(profile)?),
@@ -209,69 +191,6 @@ impl WatermarkDetector {
             )
             .map_err(BuildError::Config),
         }
-    }
-
-    fn from_sglang_profile(profile: &SglangProfile) -> Result<Self, BuildError> {
-        let algorithm = match (profile.resolve()?, &profile.algorithm) {
-            (
-                GumbelMurmurHash3V1,
-                SglangAlgorithm::Gumbel {
-                    key,
-                    context_window,
-                    max_contexts,
-                    ..
-                },
-            ) => SglangDetector::Gumbel {
-                key: *key,
-                context: SglangGumbelContextPolicy {
-                    context_window: *context_window,
-                    max_contexts: *max_contexts,
-                },
-            },
-            (
-                DualKeyGumbelMurmurHash3V1,
-                SglangAlgorithm::DualKeyGumbel {
-                    key_a,
-                    key_b,
-                    mixing_probability,
-                    context_window,
-                    max_contexts,
-                    ..
-                },
-            ) => SglangDetector::DualKeyGumbel {
-                key_a: *key_a,
-                key_b: *key_b,
-                mixing_probability: *mixing_probability,
-                context: SglangGumbelContextPolicy {
-                    context_window: *context_window,
-                    max_contexts: *max_contexts,
-                },
-            },
-            (
-                SynthIdV1,
-                SglangAlgorithm::SynthId {
-                    keys,
-                    ngram_len,
-                    context_history_size,
-                    skip_first_ngram_calls,
-                },
-            ) => {
-                let hash_iv = compute_hash_iv(keys)?;
-                SglangDetector::SynthId {
-                    hash_iv,
-                    keys: keys.clone(),
-                    context: SglangSynthIdContextPolicy {
-                        ngram_len: *ngram_len,
-                        context_history_size: *context_history_size,
-                        skip_first_ngram_calls: *skip_first_ngram_calls,
-                    },
-                }
-            }
-            _ => return Err(ResolveError::UnsupportedProfile.into()),
-        };
-
-        let kind = DetectorKind::Sglang(algorithm);
-        Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
     /// Scores completion tokens using the configured provider's prompt and context rules.
