@@ -259,8 +259,22 @@ fn randperm(n: u32, seed: u64, thread_capacity: u32) -> Vec<u32> {
     order
 }
 
+/// Greenlist membership before CUDA shuffles equal keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RankDecision {
+    Green,
+    Red,
+    /// The boundary splits this run of equal keys in the sorted permutation.
+    Tie {
+        /// Zero-based position of the first matching key.
+        start: u32,
+        /// Number of matching keys, including the target.
+        len: u32,
+    },
+}
+
 /// Decides greenlist membership as soon as enough keys fall strictly on
-/// either side of the target key. Returns `None` if the greenlist boundary
+/// either side of the target key. Returns [`RankDecision::Tie`] if the boundary
 /// splits the target's tie group and the shuffle must decide membership.
 ///
 /// The iterator must cover all `vocab_size` keys, including `pivot`.
@@ -270,7 +284,7 @@ fn green_by_rank(
     pivot: u64,
     vocab_size: u32,
     greenlist_size: u32,
-) -> Option<bool> {
+) -> RankDecision {
     let mut lower = 0_u32;
     let mut higher = 0_u32;
 
@@ -279,14 +293,17 @@ fn green_by_rank(
         higher += u32::from(key > pivot);
 
         if lower >= greenlist_size {
-            return Some(false);
+            return RankDecision::Red;
         }
         if higher >= vocab_size - greenlist_size {
-            return Some(true);
+            return RankDecision::Green;
         }
     }
 
-    None
+    RankDecision::Tie {
+        start: lower,
+        len: vocab_size - lower - higher,
+    }
 }
 
 /// Tracks one token through a tie shuffle without allocating the group.
@@ -310,21 +327,22 @@ fn shuffled_position(mut position: usize, len: usize, seed: u64, start: u32, blo
 #[cfg(test)]
 mod tests {
     use super::{
-        PhiloxPosition, SortKey, green_by_rank, key_bits, philox_pairs, philox_words, randperm,
-        shuffle_group, shuffle_swaps, shuffle_ties, shuffled_position, sort_keys, stable_order,
+        PhiloxPosition, RankDecision, SortKey, green_by_rank, key_bits, philox_pairs, philox_words,
+        randperm, shuffle_group, shuffle_swaps, shuffle_ties, shuffled_position, sort_keys,
+        stable_order,
     };
 
     #[test]
     fn stops_as_soon_as_the_greenlist_is_full_of_smaller_keys() {
         let mut keys = [1, 5, 2, 8, 9].into_iter();
-        assert_eq!(green_by_rank(&mut keys, 5, 5, 2), Some(false));
+        assert_eq!(green_by_rank(&mut keys, 5, 5, 2), RankDecision::Red);
         assert_eq!(keys.as_slice(), &[8, 9]);
     }
 
     #[test]
     fn stops_as_soon_as_larger_keys_fill_the_suffix() {
         let mut keys = [9, 8, 7, 5, 1].into_iter();
-        assert_eq!(green_by_rank(&mut keys, 5, 5, 2), Some(true));
+        assert_eq!(green_by_rank(&mut keys, 5, 5, 2), RankDecision::Green);
         assert_eq!(keys.as_slice(), &[5, 1]);
     }
 
@@ -332,9 +350,18 @@ mod tests {
     fn defers_only_when_the_boundary_splits_the_target_tie() {
         let keys = [34, 7, 42, 34, 12, 56, 68, 91];
         let decide = |size| green_by_rank(keys.into_iter(), 34, 8, size);
-        assert_eq!(decide(2), Some(false));
-        assert_eq!(decide(3), None);
-        assert_eq!(decide(4), Some(true));
+        assert_eq!(decide(2), RankDecision::Red);
+        assert_eq!(decide(3), RankDecision::Tie { start: 2, len: 2 });
+        assert_eq!(decide(4), RankDecision::Green);
+    }
+
+    #[test]
+    fn reports_the_full_tie_at_the_end_of_the_permutation() {
+        let keys = [9, 2, 9, 1, 9];
+        assert_eq!(
+            green_by_rank(keys.into_iter(), 9, 5, 4),
+            RankDecision::Tie { start: 2, len: 3 }
+        );
     }
 
     #[test]
@@ -355,9 +382,16 @@ mod tests {
                     let (green, red) = sorted.split_at(size as usize);
                     for pivot in 0..3 {
                         let expected = match (green.contains(&pivot), red.contains(&pivot)) {
-                            (true, false) => Some(true),
-                            (false, true) => Some(false),
-                            (true, true) => None,
+                            (true, false) => RankDecision::Green,
+                            (false, true) => RankDecision::Red,
+                            (true, true) => {
+                                let start = sorted.partition_point(|&key| key < pivot);
+                                let end = sorted.partition_point(|&key| key <= pivot);
+                                RankDecision::Tie {
+                                    start: start as u32,
+                                    len: (end - start) as u32,
+                                }
+                            }
                             (false, false) => continue,
                         };
                         assert_eq!(
@@ -636,7 +670,7 @@ mod tests {
         // One larger key suffices to put token 4 in the first 31 positions.
         let pivot = key.at(seed, 4, 4);
         let mut keys = key.iter(32, seed, 4);
-        assert_eq!(green_by_rank(&mut keys, pivot, 32, 31), Some(true));
+        assert_eq!(green_by_rank(&mut keys, pivot, 32, 31), RankDecision::Green);
         assert_eq!(keys.next(), Some(pivot));
     }
 
@@ -646,9 +680,9 @@ mod tests {
         for id in [0, 5] {
             let pivot = key.at(58, id, 30_720);
             let decide = |size| green_by_rank(key.iter(32, 58, 30_720), pivot, 32, size);
-            assert_eq!(decide(6), Some(false));
-            assert_eq!(decide(7), None);
-            assert_eq!(decide(8), Some(true));
+            assert_eq!(decide(6), RankDecision::Red);
+            assert_eq!(decide(7), RankDecision::Tie { start: 6, len: 2 });
+            assert_eq!(decide(8), RankDecision::Green);
         }
     }
 
