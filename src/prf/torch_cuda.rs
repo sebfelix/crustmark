@@ -132,6 +132,25 @@ impl SortKey {
             .flatten()
         })
     }
+
+    /// Lazily yields all `n` keys in Philox draw order for rank comparisons.
+    /// Each thread's keys are adjacent, so positions need not match token IDs.
+    /// Use the same `n` as in [`Self::new`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `thread_capacity` is zero.
+    fn iter(&self, n: u32, seed: u64, thread_capacity: u32) -> impl Iterator<Item = u64> {
+        let blocks = n.div_ceil(thread_capacity).div_ceil(2);
+        // If twice the capacity exceeds u32::MAX, all n keys fit in one block.
+        let block_size = thread_capacity.saturating_mul(2);
+        (0..blocks).flat_map(move |block| {
+            let remaining = n - block * block_size;
+            let len = remaining.min(block_size);
+
+            self.block_keys(seed, block, thread_capacity, len)
+        })
+    }
 }
 
 /// Generates CUDA randperm keys in token ID order, before sorting or breaking ties.
@@ -484,6 +503,53 @@ mod tests {
     fn returns_no_keys_for_empty_input_or_zero_capacity() {
         assert!(sort_keys(0, 58, 4).is_empty());
         assert!(sort_keys(8, 58, 0).is_empty());
+    }
+
+    #[test]
+    fn iter_matches_bulk_keys_across_block_boundaries() {
+        let seed = (1 << 40) + 3;
+        for capacity in [1, 4, 17] {
+            for n in 0..=6 * capacity + 1 {
+                let mut expected = sort_keys(n, seed, capacity);
+                let mut actual: Vec<_> = SortKey::new(n).iter(n, seed, capacity).collect();
+                // Rank comparisons require the same keys with the same multiplicities.
+                expected.sort_unstable();
+                actual.sort_unstable();
+                assert_eq!(actual, expected, "n = {n}, capacity = {capacity}");
+            }
+        }
+    }
+
+    #[test]
+    fn iter_handles_capacities_larger_than_half_the_index_range() {
+        let key = SortKey::new(9);
+        let keys: Vec<_> = key.iter(9, 58, u32::MAX).collect();
+        let expected: Vec<_> = (0..9).map(|id| key.at(58, id, u32::MAX)).collect();
+        assert_eq!(keys, expected);
+    }
+
+    #[test]
+    fn rank_can_stop_between_two_keys_of_the_same_thread() {
+        let key = SortKey::new(32);
+        let seed = 15_485_863;
+        // Thread zero yields token 0 (2497) then token 4 (925).
+        // One larger key suffices to put token 4 in the first 31 positions.
+        let pivot = key.at(seed, 4, 4);
+        let mut keys = key.iter(32, seed, 4);
+        assert_eq!(green_by_rank(&mut keys, pivot, 32, 31), Some(true));
+        assert_eq!(keys.next(), Some(pivot));
+    }
+
+    #[test]
+    fn rank_defers_the_recorded_cuda_tie_with_streamed_keys() {
+        let key = SortKey::new(32);
+        for id in [0, 5] {
+            let pivot = key.at(58, id, 30_720);
+            let decide = |size| green_by_rank(key.iter(32, 58, 30_720), pivot, 32, size);
+            assert_eq!(decide(6), Some(false));
+            assert_eq!(decide(7), None);
+            assert_eq!(decide(8), Some(true));
+        }
     }
 
     #[test]
