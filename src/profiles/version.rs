@@ -120,14 +120,17 @@ impl fmt::Display for Version {
     }
 }
 
-/// Parses a stable version from three dot-separated decimal numbers.
+/// Parses three dot-separated decimal numbers with an optional `rcN` suffix.
+/// Each number must fit in a `u32`. Signs and whitespace are rejected.
 /// Provider support is checked separately.
 ///
 /// ```
 /// use crustmark::{Version, VersionParseError};
 ///
 /// assert_eq!("5.27.1".parse(), Ok(Version::new(5, 27, 1)));
+/// assert_eq!("1.4.0rc7".parse(), Ok(Version::rc(1, 4, 0, 7)));
 /// assert_eq!("1.4".parse::<Version>(), Err(VersionParseError::InvalidFormat));
+/// assert_eq!("1.4.0rc".parse::<Version>(), Err(VersionParseError::InvalidReleaseCandidate));
 /// ```
 impl FromStr for Version {
     type Err = VersionParseError;
@@ -152,8 +155,17 @@ impl FromStr for Version {
 
         let major = parse_u32(major)?;
         let minor = parse_u32(minor)?;
-        let patch = parse_u32(patch)?;
-        Ok(Self::new(major, minor, patch))
+        match patch.split_once("rc") {
+            Some((patch, rc)) => {
+                let patch = parse_u32(patch)?;
+                let rc = parse_u32(rc).map_err(|_| VersionParseError::InvalidReleaseCandidate)?;
+                Ok(Self::rc(major, minor, patch, rc))
+            }
+            None => {
+                let patch = parse_u32(patch)?;
+                Ok(Self::new(major, minor, patch))
+            }
+        }
     }
 }
 
@@ -170,6 +182,48 @@ mod tests {
             Version::new(u32::MAX, u32::MAX, u32::MAX),
         ] {
             assert_eq!(version.to_string().parse(), Ok(version));
+        }
+    }
+
+    #[test]
+    fn release_candidates_round_trip_through_display() {
+        for (text, version) in [
+            ("1.4.0rc0", Version::rc(1, 4, 0, 0)),
+            ("1.4.0rc7", Version::rc(1, 4, 0, 7)),
+            ("1.4.12rc34", Version::rc(1, 4, 12, 34)),
+            ("1.4.0rc4294967295", Version::rc(1, 4, 0, u32::MAX)),
+        ] {
+            assert_eq!(text.parse(), Ok(version));
+            assert_eq!(version.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn parsing_rejects_invalid_candidate_numbers() {
+        for input in [
+            "1.4.0rc",
+            "1.4.0rc+1",
+            "1.4.0rc-1",
+            "1.4.0rc 1",
+            "1.4.0rc1rc2",
+            "1.4.0rc4294967296",
+        ] {
+            assert_eq!(
+                input.parse::<Version>(),
+                Err(VersionParseError::InvalidReleaseCandidate),
+                "{input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parsing_checks_the_patch_before_the_candidate_number() {
+        for input in ["1.4.xrc7", "1.4.rc7", "1.4.4294967296rc7", "1.4.xrc"] {
+            assert_eq!(
+                input.parse::<Version>(),
+                Err(VersionParseError::InvalidNumber),
+                "{input:?}"
+            );
         }
     }
 
