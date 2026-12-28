@@ -15,14 +15,21 @@ fn key_bits(n: u32) -> u32 {
 /// PyTorch packs each consecutive pair of words with the first word in the
 /// high half. Range reduction and radix masking happen after this step.
 fn philox_pairs(seed: u64, thread: u32, block: u32) -> [u64; 2] {
-    let key = [seed as u32, (seed >> 32) as u32];
-    let counter = [block, 0, thread, 0];
-    let [x, y, z, w] = philox4x32_10(counter, key);
-
+    let [x, y, z, w] = philox_words(seed, thread, block);
     [
         (u64::from(x) << 32) | u64::from(y),
         (u64::from(z) << 32) | u64::from(w),
     ]
+}
+
+/// Returns four consecutive 32-bit words in CUDA draw order.
+///
+/// The thread selects the Philox subsequence and the block selects a draw
+/// within it. The tie shuffle consumes these words individually.
+fn philox_words(seed: u64, thread: u32, block: u32) -> [u32; 4] {
+    let key = [seed as u32, (seed >> 32) as u32];
+    let counter = [block, 0, thread, 0];
+    philox4x32_10(counter, key)
 }
 
 /// Location of a token's sort key in PyTorch's CUDA Philox output.
@@ -130,7 +137,19 @@ fn stable_order(keys: &[u64]) -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PhiloxPosition, SortKey, key_bits, philox_pairs, sort_keys, stable_order};
+    use super::{
+        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, sort_keys, stable_order,
+    };
+
+    #[test]
+    fn matches_word_order_for_the_first_cuda_probe_tie() {
+        // For n = 32 and seed = 58, tokens 0 and 5 tie at sorted position 6.
+        // The probe model starts their shuffle after one block of key draws.
+        assert_eq!(
+            philox_words(58, 6, 1),
+            [0x28e4_03f6, 0xbc24_dd87, 0xabad_02e4, 0x0f0b_2e8a]
+        );
+    }
 
     #[test]
     fn orders_empty_and_single_token_inputs() {
