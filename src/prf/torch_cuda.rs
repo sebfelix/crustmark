@@ -106,6 +106,32 @@ impl SortKey {
         let pairs = philox_pairs(seed, pos.thread, pos.block);
         self.apply(pairs[pos.pair])
     }
+
+    /// Yields the valid sort keys of one Philox block in thread order.
+    ///
+    /// Each thread contributes its first key and, if present, its second.
+    /// The caller supplies the number of valid keys in this block as
+    /// `len`, at most twice the thread capacity.
+    fn block_keys(
+        &self,
+        seed: u64,
+        block: u32,
+        thread_capacity: u32,
+        len: u32,
+    ) -> impl Iterator<Item = u64> {
+        let first = len.min(thread_capacity);
+        let second = len.saturating_sub(thread_capacity);
+
+        (0..first).flat_map(move |thread| {
+            let [a, b] = philox_pairs(seed, thread, block);
+            [
+                Some(self.apply(a)),
+                (thread < second).then(|| self.apply(b)),
+            ]
+            .into_iter()
+            .flatten()
+        })
+    }
 }
 
 /// Generates CUDA randperm keys in token ID order, before sorting or breaking ties.
@@ -458,6 +484,42 @@ mod tests {
     fn returns_no_keys_for_empty_input_or_zero_capacity() {
         assert!(sort_keys(0, 58, 4).is_empty());
         assert!(sort_keys(8, 58, 0).is_empty());
+    }
+
+    #[test]
+    fn block_keys_interleave_only_valid_pairs() {
+        let key = SortKey::new(32);
+        let seed = 15_485_863;
+        // The second pass covers threads 0 and 1 only.
+        let expected = [0, 4, 1, 5, 2, 3].map(|id| key.at(seed, id, 4));
+        assert_eq!(key.block_keys(seed, 0, 4, 6).collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn block_keys_match_individual_lookups_for_every_tail_length() {
+        let seed = (1 << 40) + 3;
+        for n in [30_083, 30_084] {
+            let key = SortKey::new(n);
+            for capacity in 1..=16 {
+                for block in [0, 1, 5] {
+                    let start = block * 2 * capacity;
+                    for len in 0..=2 * capacity {
+                        // Rank counting is independent of the order of the keys.
+                        let mut expected: Vec<_> = (start..start + len)
+                            .map(|id| key.at(seed, id, capacity))
+                            .collect();
+                        let mut actual: Vec<_> =
+                            key.block_keys(seed, block, capacity, len).collect();
+                        expected.sort_unstable();
+                        actual.sort_unstable();
+                        assert_eq!(
+                            actual, expected,
+                            "n = {n}, capacity = {capacity}, block = {block}, len = {len}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
