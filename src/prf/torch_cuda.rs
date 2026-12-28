@@ -152,12 +152,53 @@ fn shuffle_group(group: &mut [u32], seed: u64, start: u32, blocks: u32) {
     }
 }
 
+/// Shuffles runs of equal keys in the stable token order.
+///
+/// Each run starts a Philox subsequence at its absolute position in `order`,
+/// so singleton runs also count towards the next group's start position.
+fn shuffle_ties(keys: &[u64], order: &mut [u32], seed: u64, blocks: u32) {
+    let mut start = 0_u32;
+
+    for group in order.chunk_by_mut(|a, b| keys[*a as usize] == keys[*b as usize]) {
+        if group.len() > 1 {
+            shuffle_group(group, seed, start, blocks);
+        }
+        start += group.len() as u32;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, shuffle_group, sort_keys,
-        stable_order,
+        PhiloxPosition, SortKey, key_bits, philox_pairs, philox_words, shuffle_group, shuffle_ties,
+        sort_keys, stable_order,
     };
+
+    #[test]
+    fn leaves_empty_and_distinct_key_orders_unchanged() {
+        shuffle_ties(&[], &mut [], 58, 1);
+        let keys = [42, 17, 73, 10];
+        let mut order = stable_order(&keys);
+        shuffle_ties(&keys, &mut order, 58, 1);
+        assert_eq!(order, [3, 1, 0, 2]);
+    }
+
+    #[test]
+    fn groups_tokens_by_key_in_sorted_order() {
+        // Synthetic inputs and expected permutations from cuda_probe.py's permute.
+        let keys = [42, 17, 42, 10, 73, 42, 73];
+        let mut order = stable_order(&keys);
+        shuffle_ties(&keys, &mut order, 4, 2);
+        assert_eq!(order, [3, 1, 5, 0, 2, 6, 4]);
+    }
+
+    #[test]
+    fn counts_singletons_between_ties_at_both_ends() {
+        let keys = [1, 1, 2, 3, 3, 3, 4, 5, 5];
+        let mut order = stable_order(&keys);
+        shuffle_ties(&keys, &mut order, 1, 2);
+        assert_eq!(order, [1, 0, 2, 4, 3, 5, 6, 8, 7]);
+    }
 
     #[test]
     fn leaves_empty_and_singleton_groups_unchanged() {
