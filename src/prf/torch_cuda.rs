@@ -289,11 +289,29 @@ fn green_by_rank(
     None
 }
 
+/// Tracks one token through a tie shuffle without allocating the group.
+///
+/// Both the input and result are zero-based positions relative to the group.
+/// Requires `position < len`. The absolute group start and the number of
+/// blocks used for key generation select the same draws as [`shuffle_group`].
+fn shuffled_position(mut position: usize, len: usize, seed: u64, start: u32, blocks: u32) -> usize {
+    for (i, j) in shuffle_swaps(len, seed, start, blocks) {
+        if position == j {
+            // Future swaps touch only indices below i, even after a self-swap.
+            return i;
+        }
+        if position == i {
+            position = j;
+        }
+    }
+    position
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         PhiloxPosition, SortKey, green_by_rank, key_bits, philox_pairs, philox_words, randperm,
-        shuffle_group, shuffle_swaps, shuffle_ties, sort_keys, stable_order,
+        shuffle_group, shuffle_swaps, shuffle_ties, shuffled_position, sort_keys, stable_order,
     };
 
     #[test]
@@ -443,6 +461,37 @@ mod tests {
         let mut order = stable_order(&keys);
         shuffle_ties(&keys, &mut order, 1, 2);
         assert_eq!(order, [1, 0, 2, 4, 3, 5, 6, 8, 7]);
+    }
+
+    #[test]
+    fn tracks_both_tokens_in_the_recorded_cuda_tie() {
+        assert_eq!(shuffled_position(0, 2, 58, 6, 1), 1);
+        assert_eq!(shuffled_position(1, 2, 58, 6, 1), 0);
+    }
+
+    #[test]
+    fn tracks_repeated_moves_and_self_swaps() {
+        // The probe model moves 9 to 2, then to 6. Position 5 swaps with itself.
+        assert_eq!(shuffled_position(9, 10, 58, 6, 1), 6);
+        assert_eq!(shuffled_position(5, 10, 58, 6, 1), 5);
+    }
+
+    #[test]
+    fn tracked_positions_match_every_token_in_the_shuffled_group() {
+        for (seed, start, blocks) in [(0, 0, 1), (58, 6, 1), ((1 << 40) + 3, 1024, 17)] {
+            for len in 1..=64 {
+                // Label each token by its original position.
+                let mut group: Vec<u32> = (0..len as u32).collect();
+                shuffle_group(&mut group, seed, start, blocks);
+                for (expected, &original) in group.iter().enumerate() {
+                    assert_eq!(
+                        shuffled_position(original as usize, len, seed, start, blocks),
+                        expected,
+                        "seed = {seed}, len = {len}, original = {original}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
