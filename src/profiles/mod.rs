@@ -79,7 +79,7 @@ pub fn resolve(profile: &Profile) -> Result<SchemeId, ResolveError> {
         Profile::Vllm(profile) => profile.resolve().map(SchemeId::Vllm),
         Profile::Sglang(profile) => profile.resolve().map(SchemeId::Sglang),
         Profile::TensorRtLlm(profile) => Ok(SchemeId::TensorRtLlm(profile.resolve())),
-        Profile::Transformers(profile) => Ok(SchemeId::Transformers(profile.resolve())),
+        Profile::Transformers(profile) => profile.resolve().map(SchemeId::Transformers),
     }
 }
 

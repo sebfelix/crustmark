@@ -49,9 +49,11 @@ pub(super) struct TransformersDetector {
 }
 
 impl TransformersDetector {
-    /// Validates the algorithm settings before building any key-specific state.
+    /// Checks profile compatibility and validates the algorithm settings
+    /// before building any key-specific state.
     /// The enclosing detector handles the decision threshold.
     pub(super) fn from_profile(profile: &TransformersProfile) -> Result<Self, BuildError> {
+        profile.resolve()?;
         let TransformersAlgorithm::RedGreen {
             seeding_scheme,
             hashing_key,

@@ -1,3 +1,5 @@
+use super::ResolveError;
+
 /// Transformers releases supported by the profile registry.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
@@ -156,7 +158,7 @@ impl std::fmt::Debug for TransformersAlgorithm {
 ///     },
 ///     threshold: p_value_from_z_score(3.0),
 /// };
-/// assert_eq!(profile.resolve(), TransformersSchemeId::RedGreenLeftHashTorchCpuV1);
+/// assert_eq!(profile.resolve(), Ok(TransformersSchemeId::RedGreenLeftHashTorchCpuV1));
 /// let detector = WatermarkDetector::from_profile(&Profile::Transformers(profile))?;
 /// let result = detector.detect(&[1, 7, 11, 13, 17]);
 /// assert_eq!(result.num_scored_tokens, 3);
@@ -177,10 +179,15 @@ pub struct TransformersProfile {
 }
 
 impl TransformersProfile {
-    /// Select the Red-Green scheme for this release, seeding rule and PRF.
-    /// This mapping does not validate numeric settings.
-    pub fn resolve(&self) -> TransformersSchemeId {
-        match self.release {
+    /// Selects the Red-Green scheme for this release, seeding rule and PRF.
+    /// The detector validates numeric settings during construction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolveError::UnsupportedProfile`] if the combination has no
+    /// supported scheme. All currently representable combinations are supported.
+    pub fn resolve(&self) -> Result<TransformersSchemeId, ResolveError> {
+        Ok(match self.release {
             TransformersRelease::V5_23_0
             | TransformersRelease::V5_24_0
             | TransformersRelease::V5_24_1
@@ -200,7 +207,7 @@ impl TransformersProfile {
                     ..
                 } => TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
             },
-        }
+        })
     }
 }
 
@@ -297,7 +304,7 @@ mod tests {
                     algorithm: red_green(seeding),
                     threshold: crate::p_value_from_z_score(3.0),
                 };
-                assert_eq!(profile.resolve(), expected, "{release} {name}");
+                assert_eq!(profile.resolve(), Ok(expected), "{release} {name}");
             }
         }
     }
