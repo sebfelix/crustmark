@@ -33,7 +33,7 @@ impl SelfHash {
     /// Reproduces PyTorch's CUDA lookup table on the CPU.
     ///
     /// `thread_capacity` must be positive and match the generating GPU's
-    /// SM count multiplied by its maximum resident threads per SM.
+    /// effective thread capacity for PyTorch random key generation.
     pub(crate) fn new_cuda(hashing_key: u64, thread_capacity: u32) -> Self {
         debug_assert!(thread_capacity > 0);
         Self {

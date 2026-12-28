@@ -8,7 +8,7 @@ Crustmark detects watermarks in token IDs or text from vLLM, SGLang, TensorRT-LL
 | SGLang | `>=0.5.22, <0.6.0` or `>=1.0.0, <1.1.0` | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
 | SGLang | `>=1.0.1, <1.1.0` | SynthID (`synthid`) | SynthID 64-bit hash |
 | TensorRT-LLM (WIP) | `1.4.0rc7` only | Gumbel and dual-key Gumbel | Philox |
-| Transformers | `>=5.23.0, <5.28.0` | Red-Green (`lefthash`, `selfhash`) | PyTorch CPU MT19937 |
+| Transformers | `>=5.23.0, <5.28.0` | Red-Green (`lefthash`, `selfhash`) | PyTorch CPU MT19937 or [CUDA Philox](docs/compatibility.md#transformers) |
 
 Ranges include all stable patches within their bounds. Release candidates require
 explicit support. The [compatibility matrix](docs/compatibility.md) lists the exact
@@ -220,8 +220,9 @@ Use `detect` when the prompt is unknown. An explicitly empty prompt passed to
 ## Detect a Red-Green watermark in Transformers token IDs
 
 Use the model's `vocab_size`, the generation key and the same seeding scheme,
-context width and greenlist ratio used during generation. The supported
-permutation matches **PyTorch CPU**. CUDA produces different greenlists.
+context width and greenlist ratio used during generation. Match the PRF to
+the device used by the watermark processor. Detection runs on the CPU for
+both PRFs and requires no PyTorch or CUDA installation.
 Pass only the completion. The detector ignores separately supplied prompts.
 
 This example reproduces the [leading BOS reference](tests/fixtures/tokens/transformers/5.27.1/red_green.json)
@@ -263,6 +264,26 @@ reuse the detector across completions to build its lookup table only once.
 See [Transformers compatibility](docs/compatibility.md#transformers) for
 window sizes, repeated n-grams and short inputs.
 
+### Tokens generated with PyTorch CUDA
+
+Replace the CPU example's `prf` field with
+`TransformersPrf::TorchCudaPhilox { thread_capacity: 30_720 }` if the
+generating device has that capacity. Record the value at generation time
+on the GPU running the watermark processor. For PyTorch 2.13.0 use
+
+```python
+import torch
+
+props = torch.cuda.get_device_properties(torch.cuda.current_device())
+thread_capacity = props.multi_processor_count * (props.max_threads_per_multi_processor // 256) * 256
+print(thread_capacity)
+```
+
+The [recorded GPU](tests/reference_generators/transformers/cuda_probe.md)
+has 20 SMs and 1,536 resident threads per SM. A different capacity can change
+detection even for a small vocabulary with SelfHash. See the [compatibility
+notes](docs/compatibility.md#transformers) for the tested versions and hardware.
+
 ## Detect a watermark in text
 
 Use `TextDetector::detect_text` with the same tokenizer and revision used for generation.
@@ -274,14 +295,15 @@ text can omit a terminal token or change token boundaries.
 
 ## Benchmarks
 
-Run all 63 [Criterion benchmarks](benches/detection.rs) from the repository root.
+Run all 77 [Criterion benchmarks](benches/detection.rs) from the repository root.
 The suite uses stored token IDs and requires no tokenizer or model download.
 
 ```sh
 cargo bench --locked --no-default-features --bench detection
 ```
 
-Append `-- qwen` for the nine Qwen cases or `-- transformers` for both Red-Green profiles.
+Append `-- qwen` for the eleven Qwen cases, `-- transformers` for all four
+Red-Green profiles or `-- transformers_cuda` for CUDA permutations only.
 Open `target/criterion/report/index.html` to explore the results.
 
 | Scenario | Input tokens | Input sequence |
@@ -292,7 +314,8 @@ Open `target/criterion/report/index.html` to explore the results.
 
 Each scenario runs on single-key and dual-key profiles for vLLM 0.35.0,
 SGLang 1.0.1 and TensorRT-LLM 1.4.0rc7, plus SGLang SynthID with eight keys
-and Transformers 5.27.1 with LeftHash and SelfHash. Criterion times one
+and Transformers 5.27.1 with LeftHash and SelfHash for both CPU and CUDA
+permutations (thread capacity 30,720). Criterion times one
 `WatermarkDetector::detect` call without a prompt. Detector construction
 (including the SelfHash table), JSON parsing and input generation happen
 outside the timed loop.

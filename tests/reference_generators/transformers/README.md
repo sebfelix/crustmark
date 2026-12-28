@@ -5,6 +5,9 @@ and [WatermarkLogitsProcessor](https://github.com/huggingface/transformers/blob/
 These fixtures characterize the Python implementation on CPU. The Rust compatibility
 matrix tracks which releases the library supports.
 
+See [CUDA references](cuda_probe.md) for GPU measurements and cross-release
+detector replay. The steps below reproduce the CPU fixtures.
+
 - [Token references](../../fixtures/tokens/transformers/5.27.1/red_green.json) cover 13 cases each for
   `lefthash` and `selfhash`. Six additional vectors record the seed and ordered greenlist
   for a single window. For `selfhash` that window includes the candidate token.

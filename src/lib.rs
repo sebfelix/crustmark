@@ -200,8 +200,9 @@
 
 //! # Transformers Red-Green
 //!
-//! See [`TransformersProfile`] for a working example with PyTorch CPU
-//! permutations. Both LeftHash and SelfHash report the z-score in
+//! See [`TransformersProfile`] for a working example. Select [`TransformersPrf`]
+//! to match PyTorch CPU or CUDA generation. Both run locally on the CPU.
+//! LeftHash and SelfHash report the z-score in
 //! [`Detection::score`] and green token statistics in [`Detection::details`].
 //! Use [`p_value_from_z_score`] to convert the upstream threshold.
 
