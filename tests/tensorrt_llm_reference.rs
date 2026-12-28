@@ -1,7 +1,7 @@
 use crustmark::{
-    BuildError, ConfigError, ConfigParameter, Profile, SchemeId, TensorRtLlmAlgorithm,
-    TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile, TensorRtLlmRelease,
-    TensorRtLlmSchemeId, WatermarkDetector, resolve,
+    BuildError, ConfigError, ConfigParameter, Profile, ResolveError, SchemeId,
+    TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile,
+    TensorRtLlmRelease, TensorRtLlmSchemeId, WatermarkDetector, resolve,
 };
 use serde_json::{Value, from_value};
 
@@ -40,7 +40,7 @@ fn profile_with_key(algorithm: &str, input: &Value, key: u64) -> TensorRtLlmProf
         _ => panic!("unexpected algorithm: {algorithm}"),
     };
     TensorRtLlmProfile {
-        release: TensorRtLlmRelease::V1_4_0Rc7,
+        release: TensorRtLlmRelease::V1_4_0_RC7,
         algorithm,
         threshold: input["p_value_threshold"].as_f64().unwrap(),
     }
@@ -55,7 +55,7 @@ fn check_fixture(json: &str, name: &str, scheme: TensorRtLlmSchemeId, count: usi
         .unwrap()
         .parse::<TensorRtLlmRelease>()
         .unwrap();
-    assert_eq!(release, TensorRtLlmRelease::V1_4_0Rc7);
+    assert_eq!(release, TensorRtLlmRelease::V1_4_0_RC7);
     assert_eq!(release.to_string(), data["version"]);
     let cases = data["references"].as_array().unwrap();
     assert_eq!(cases.len(), count);
@@ -66,7 +66,7 @@ fn check_fixture(json: &str, name: &str, scheme: TensorRtLlmSchemeId, count: usi
         let settings = profile(name, input);
         assert_eq!(settings.algorithm.to_string(), name);
         let profile = Profile::TensorRtLlm(settings);
-        assert_eq!(profile.commit(), data["commit"]);
+        assert_eq!(profile.commit(), Some(data["commit"].as_str().unwrap()));
         assert_eq!(resolve(&profile), Ok(SchemeId::TensorRtLlm(scheme)));
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
         let ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();
@@ -105,6 +105,27 @@ fn gumbel_dual_key_matches_tensorrt_llm() {
         TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1,
         32,
     );
+}
+
+#[test]
+fn only_the_verified_candidate_is_supported() {
+    let fixture: Value = serde_json::from_str(SINGLE).unwrap();
+    for version in ["1.4.0rc6", "1.4.0rc8", "1.4.0", "1.4.1"] {
+        let mut settings = profile("gumbel", &fixture["references"][0]["in"]);
+        settings.release = TensorRtLlmRelease::parse(version).unwrap();
+        let profile = Profile::TensorRtLlm(settings);
+        assert_eq!(profile.commit(), None);
+        assert_eq!(
+            resolve(&profile),
+            Err(ResolveError::UnsupportedProfile),
+            "{version}"
+        );
+        assert_eq!(
+            WatermarkDetector::from_profile(&profile).err(),
+            Some(BuildError::Resolve(ResolveError::UnsupportedProfile)),
+            "{version}"
+        );
+    }
 }
 
 #[test]
@@ -171,7 +192,7 @@ fn both_schemes_validate_context_before_threshold() {
 #[test]
 fn invalid_history_fails_during_construction() {
     let profile = Profile::TensorRtLlm(TensorRtLlmProfile {
-        release: TensorRtLlmRelease::V1_4_0Rc7,
+        release: TensorRtLlmRelease::V1_4_0_RC7,
         algorithm: TensorRtLlmAlgorithm::GumbelDualKey {
             prf: TensorRtLlmPrf::Philox,
             key: 42,
@@ -250,10 +271,10 @@ mod generated_text {
     fn qwen_tokens_match_nvidia_for_correct_wrong_and_unmarked_cases() {
         for (algorithm, json) in FIXTURES {
             let data: Value = serde_json::from_str(json).unwrap();
-            let release = TensorRtLlmRelease::V1_4_0Rc7;
+            let release = TensorRtLlmRelease::V1_4_0_RC7;
             assert_eq!(data["engine"], "tensorrt_llm");
             assert_eq!(data["version"], release.to_string());
-            assert_eq!(data["commit"], release.commit());
+            assert_eq!(data["commit"], release.commit().unwrap());
             assert_eq!(data["algorithm"], algorithm);
             assert_eq!(data["tokenizer"]["repo_id"], MODEL);
             assert_eq!(data["tokenizer"]["commit"], REVISION);

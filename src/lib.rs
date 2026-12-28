@@ -17,6 +17,33 @@
 //!   `TextBuildError` and `TextDetector::from_spec` for loading a pinned
 //!   tokenizer from the Hugging Face Hub or its local cache.
 //!
+//! # Release compatibility
+//!
+//! Parse the exact upstream version, including its patch number. Parsing checks
+//! syntax. [`resolve`] checks the release, algorithm and PRF together. Stable
+//! patches in a supported range can resolve without a recorded [`Profile::commit`].
+//! Release candidates require explicit support.
+//!
+//! ```
+//! use crustmark::{Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, resolve};
+//!
+//! // A hypothetical patch in a supported minor series.
+//! let release = VllmRelease::parse("0.36.42")?;
+//! let profile = Profile::Vllm(VllmProfile {
+//!     release,
+//!     algorithm: VllmAlgorithm::Gumbel {
+//!         prf: VllmPrf::Philox,
+//!         key: 42,
+//!         context_width: 2,
+//!         deduplicate_contexts: true,
+//!     },
+//!     threshold: 0.01,
+//! });
+//! assert!(resolve(&profile).is_ok());
+//! assert_eq!(profile.commit(), None);
+//! # Ok::<(), crustmark::VersionParseError>(())
+//! ```
+//!
 //! # vLLM dual-key Gumbel-max
 //!
 //! Supply the configured master key and the weight of key B. Crustmark
@@ -139,7 +166,9 @@
 //! assert!(!result.is_watermarked);
 //! ```
 //!
-//! # TensorRT-LLM dual-key Gumbel
+//! # TensorRT-LLM dual-key Gumbel (WIP)
+//!
+//! Only the exact release candidate `1.4.0rc7` is enabled.
 //!
 //! The detector derives the secondary key. Use [`TensorRtLlmAlgorithm::Gumbel`]
 //! with the same fields for single-key detection.
@@ -151,7 +180,7 @@
 //! };
 //!
 //! let profile = Profile::TensorRtLlm(TensorRtLlmProfile {
-//!     release: TensorRtLlmRelease::V1_4_0Rc7,
+//!     release: TensorRtLlmRelease::V1_4_0_RC7,
 //!     algorithm: TensorRtLlmAlgorithm::GumbelDualKey {
 //!         prf: TensorRtLlmPrf::Philox,
 //!         key: 42,
@@ -201,8 +230,8 @@ pub use profiles::{
     SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
     TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm,
     TransformersPrf, TransformersProfile, TransformersRelease, TransformersSchemeId,
-    TransformersSeedingScheme, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId,
-    resolve,
+    TransformersSeedingScheme, Version, VersionParseError, VllmAlgorithm, VllmPrf, VllmProfile,
+    VllmRelease, VllmSchemeId, resolve,
 };
 
 pub use config::{ConfigError, ConfigParameter};

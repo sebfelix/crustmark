@@ -1,32 +1,72 @@
-use super::ResolveError;
+use super::{ResolveError, Version, VersionParseError};
+use std::{fmt, ops::Range, str::FromStr};
 
-/// SGLang releases supported by the profile registry.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
-pub enum SglangRelease {
-    #[strum(serialize = "0.5.22")]
-    /// SGLang 0.5.22.
-    V0_5_22,
-    #[strum(serialize = "0.5.23")]
-    /// SGLang 0.5.23.
-    V0_5_23,
-    #[strum(serialize = "1.0.0")]
-    /// SGLang 1.0.0.
-    V1_0_0,
-    #[strum(serialize = "1.0.1")]
-    /// SGLang 1.0.1.
-    V1_0_1,
+const RELEASES_0_5: Range<Version> = Version::new(0, 5, 22)..Version::new(0, 6, 0);
+const RELEASES_1_0: Range<Version> = Version::new(1, 0, 0)..Version::new(1, 1, 0);
+const SYNTH_ID_RELEASES: Range<Version> = Version::new(1, 0, 1)..Version::new(1, 1, 0);
+
+/// An exact SGLang release. [`crate::resolve`] checks profile compatibility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SglangRelease {
+    /// Upstream version, including the patch and any release candidate number.
+    pub version: Version,
 }
 
 impl SglangRelease {
-    /// Git commit of the upstream SGLang release.
-    pub const fn commit(self) -> &'static str {
+    /// SGLang 0.5.22.
+    pub const V0_5_22: Self = Self {
+        version: Version::new(0, 5, 22),
+    };
+    /// SGLang 0.5.23.
+    pub const V0_5_23: Self = Self {
+        version: Version::new(0, 5, 23),
+    };
+    /// SGLang 1.0.0.
+    pub const V1_0_0: Self = Self {
+        version: Version::new(1, 0, 0),
+    };
+    /// SGLang 1.0.1.
+    pub const V1_0_1: Self = Self {
+        version: Version::new(1, 0, 1),
+    };
+
+    /// Returns the upstream Git commit recorded for this exact release, if known.
+    pub const fn commit(self) -> Option<&'static str> {
         match self {
-            Self::V0_5_22 => "baa9befa381511cd4d56f83980951e5a45fffc6d",
-            Self::V0_5_23 => "297e54fd105e974cdf401e5b4d20253a22c16f90",
-            Self::V1_0_0 => "168f85b3a1d85935da845cef2dd7fdd777329db1",
-            Self::V1_0_1 => "48602b700b00aab999a28a1925c8012bec4c604a",
+            Self::V0_5_22 => Some("baa9befa381511cd4d56f83980951e5a45fffc6d"),
+            Self::V0_5_23 => Some("297e54fd105e974cdf401e5b4d20253a22c16f90"),
+            Self::V1_0_0 => Some("168f85b3a1d85935da845cef2dd7fdd777329db1"),
+            Self::V1_0_1 => Some("48602b700b00aab999a28a1925c8012bec4c604a"),
+            _ => None,
         }
+    }
+
+    /// Parses an exact version without checking profile compatibility.
+    /// Use [`crate::resolve`] to check support.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VersionParseError`] if the input is not a valid [`Version`].
+    pub fn parse(s: &str) -> Result<Self, VersionParseError> {
+        s.parse()
+    }
+}
+
+/// Formats the exact upstream version, including any release candidate suffix.
+impl fmt::Display for SglangRelease {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.version.fmt(f)
+    }
+}
+
+/// Parses the same syntax as [`Version`], including unsupported releases.
+impl FromStr for SglangRelease {
+    type Err = VersionParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self {
+            version: Version::from_str(s)?,
+        })
     }
 }
 
@@ -180,31 +220,25 @@ pub struct SglangProfile {
 impl SglangProfile {
     /// Select the SGLang scheme for this release, algorithm, and PRF.
     pub(crate) fn resolve(&self) -> Result<SglangSchemeId, ResolveError> {
-        match (self.release, &self.algorithm) {
-            (
-                SglangRelease::V0_5_22
-                | SglangRelease::V0_5_23
-                | SglangRelease::V1_0_0
-                | SglangRelease::V1_0_1,
-                SglangAlgorithm::Gumbel {
-                    prf: SglangPrf::MurmurHash3,
-                    ..
-                },
-            ) => Ok(SglangSchemeId::GumbelMurmurHash3V1),
-            (
-                SglangRelease::V0_5_22
-                | SglangRelease::V0_5_23
-                | SglangRelease::V1_0_0
-                | SglangRelease::V1_0_1,
-                SglangAlgorithm::DualKeyGumbel {
-                    prf: SglangPrf::MurmurHash3,
-                    ..
-                },
-            ) => Ok(SglangSchemeId::DualKeyGumbelMurmurHash3V1),
-            (SglangRelease::V1_0_1, SglangAlgorithm::SynthId { .. }) => {
+        let version = self.release.version;
+        if !version.in_stable_range(RELEASES_0_5) && !version.in_stable_range(RELEASES_1_0) {
+            return Err(ResolveError::UnsupportedProfile);
+        }
+        match &self.algorithm {
+            SglangAlgorithm::Gumbel {
+                prf: SglangPrf::MurmurHash3,
+                ..
+            } => Ok(SglangSchemeId::GumbelMurmurHash3V1),
+            SglangAlgorithm::DualKeyGumbel {
+                prf: SglangPrf::MurmurHash3,
+                ..
+            } => Ok(SglangSchemeId::DualKeyGumbelMurmurHash3V1),
+            SglangAlgorithm::SynthId { .. } => {
+                if !version.in_stable_range(SYNTH_ID_RELEASES) {
+                    return Err(ResolveError::UnsupportedProfile);
+                }
                 Ok(SglangSchemeId::SynthIdV1)
             }
-            _ => Err(ResolveError::UnsupportedProfile),
         }
     }
 }

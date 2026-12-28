@@ -37,7 +37,7 @@ fn check_fixtures(algorithm: &str, count: usize) {
         let fixture: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!(fixture["engine"], "sglang");
         assert_eq!(fixture["version"], release.to_string());
-        assert_eq!(fixture["commit"], release.commit());
+        assert_eq!(fixture["commit"], release.commit().unwrap());
         assert_eq!(fixture["algorithm"], algorithm);
         let references = fixture["references"].as_array().unwrap();
         assert_eq!(references.len(), count);
@@ -136,7 +136,7 @@ fn synthid_scores_distinct_eligible_ngrams_using_sglang_bits() {
     let release = SglangRelease::V1_0_1;
     assert_eq!(fixture["engine"], "sglang");
     assert_eq!(fixture["version"], release.to_string());
-    assert_eq!(fixture["commit"], release.commit());
+    assert_eq!(fixture["commit"], release.commit().unwrap());
     assert_eq!(fixture["algorithm"], "synthid");
     let cases = fixture["references"].as_array().unwrap();
     assert_eq!(cases.len(), 11);

@@ -134,7 +134,12 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         .parse::<VllmRelease>()
         .unwrap();
     assert_eq!(release, expected.release, "{}", path.display());
-    assert_eq!(json["commit"], release.commit(), "{}", path.display());
+    assert_eq!(
+        json["commit"],
+        release.commit().unwrap(),
+        "{}",
+        path.display()
+    );
     let algorithm = json["algorithm"].as_str().unwrap();
     assert_eq!(algorithm, expected.algorithm, "{}", path.display());
 

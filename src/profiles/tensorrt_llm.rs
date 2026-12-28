@@ -1,3 +1,6 @@
+use super::{ResolveError, Version, VersionParseError};
+use std::{fmt, str::FromStr};
+
 /// Which contexts TensorRT-LLM searches for repeated token sequences.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
@@ -13,21 +16,53 @@ pub enum TensorRtLlmDeduplication {
     All,
 }
 
-/// TensorRT-LLM releases supported by the profile registry.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
-pub enum TensorRtLlmRelease {
-    /// TensorRT-LLM 1.4.0 release candidate 7.
-    #[strum(serialize = "1.4.0rc7")]
-    V1_4_0Rc7,
+/// An exact TensorRT-LLM release. [`crate::resolve`] checks profile compatibility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TensorRtLlmRelease {
+    /// Upstream version, including the patch and any release candidate number.
+    pub version: Version,
 }
 
 impl TensorRtLlmRelease {
-    /// Git commit of the upstream TensorRT-LLM release.
-    pub const fn commit(self) -> &'static str {
+    /// TensorRT-LLM 1.4.0 release candidate 7.
+    pub const V1_4_0_RC7: Self = Self {
+        version: Version::rc(1, 4, 0, 7),
+    };
+
+    /// Returns the upstream Git commit recorded for this exact release, if known.
+    pub const fn commit(self) -> Option<&'static str> {
         match self {
-            Self::V1_4_0Rc7 => "d420e3d96405f6ed673a17a50030a7f0f5aca593",
+            Self::V1_4_0_RC7 => Some("d420e3d96405f6ed673a17a50030a7f0f5aca593"),
+            _ => None,
         }
+    }
+
+    /// Parses an exact version without checking profile compatibility.
+    /// Use [`crate::resolve`] to check support.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VersionParseError`] if the input is not a valid [`Version`].
+    pub fn parse(s: &str) -> Result<Self, VersionParseError> {
+        s.parse()
+    }
+}
+
+/// Formats the exact upstream version, including any release candidate suffix.
+impl fmt::Display for TensorRtLlmRelease {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.version.fmt(f)
+    }
+}
+
+/// Parses the same syntax as [`Version`], including unsupported releases.
+impl FromStr for TensorRtLlmRelease {
+    type Err = VersionParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self {
+            version: Version::from_str(s)?,
+        })
     }
 }
 
@@ -129,22 +164,21 @@ pub struct TensorRtLlmProfile {
 }
 
 impl TensorRtLlmProfile {
-    pub(crate) fn resolve(&self) -> TensorRtLlmSchemeId {
-        match (self.release, &self.algorithm) {
-            (
-                TensorRtLlmRelease::V1_4_0Rc7,
-                TensorRtLlmAlgorithm::Gumbel {
-                    prf: TensorRtLlmPrf::Philox,
-                    ..
-                },
-            ) => TensorRtLlmSchemeId::GumbelPhiloxV1,
-            (
-                TensorRtLlmRelease::V1_4_0Rc7,
-                TensorRtLlmAlgorithm::GumbelDualKey {
-                    prf: TensorRtLlmPrf::Philox,
-                    ..
-                },
-            ) => TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1,
+    /// Select the TensorRT-LLM scheme for this release, algorithm, and PRF.
+    pub(crate) fn resolve(&self) -> Result<TensorRtLlmSchemeId, ResolveError> {
+        // Only this candidate has been verified while stable support is pending.
+        if self.release != TensorRtLlmRelease::V1_4_0_RC7 {
+            return Err(ResolveError::UnsupportedProfile);
+        }
+        match &self.algorithm {
+            TensorRtLlmAlgorithm::Gumbel {
+                prf: TensorRtLlmPrf::Philox,
+                ..
+            } => Ok(TensorRtLlmSchemeId::GumbelPhiloxV1),
+            TensorRtLlmAlgorithm::GumbelDualKey {
+                prf: TensorRtLlmPrf::Philox,
+                ..
+            } => Ok(TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1),
         }
     }
 }

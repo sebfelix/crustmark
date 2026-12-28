@@ -15,7 +15,7 @@ fn fixture(json: &str) -> Value {
     let data: Value = serde_json::from_str(json).unwrap();
     assert_eq!(data["engine"], "transformers");
     assert_eq!(data["version"], RELEASE.to_string());
-    assert_eq!(data["commit"], RELEASE.commit());
+    assert_eq!(RELEASE.commit(), Some(data["commit"].as_str().unwrap()));
     assert_eq!(data["algorithm"], "red_green");
     assert_eq!(data["device"], "cpu");
     assert_eq!(data["torch"], "2.13.0+cpu");

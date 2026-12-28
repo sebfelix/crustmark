@@ -1,46 +1,102 @@
-/// Transformers releases supported by the profile registry.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
-pub enum TransformersRelease {
-    /// Transformers release v5.23.0.
-    #[strum(serialize = "5.23.0")]
-    V5_23_0,
-    /// Transformers release v5.24.0.
-    #[strum(serialize = "5.24.0")]
-    V5_24_0,
-    /// Transformers release v5.24.1.
-    #[strum(serialize = "5.24.1")]
-    V5_24_1,
-    /// Transformers release v5.25.0.
-    #[strum(serialize = "5.25.0")]
-    V5_25_0,
-    /// Transformers release v5.25.1.
-    #[strum(serialize = "5.25.1")]
-    V5_25_1,
-    /// Transformers release v5.26.0.
-    #[strum(serialize = "5.26.0")]
-    V5_26_0,
-    /// Transformers release v5.27.0.
-    #[strum(serialize = "5.27.0")]
-    V5_27_0,
-    /// Transformers release v5.27.1.
-    #[strum(serialize = "5.27.1")]
-    V5_27_1,
+use super::{ResolveError, Version, VersionParseError};
+use std::{fmt, ops::Range, str::FromStr};
+
+const SUPPORTED_RELEASES: Range<Version> = Version::new(5, 23, 0)..Version::new(5, 28, 0);
+
+/// An exact Transformers release. [`TransformersProfile::resolve`] checks compatibility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransformersRelease {
+    /// Upstream version, including the patch and any release candidate number.
+    pub version: Version,
 }
 
 impl TransformersRelease {
-    /// Git commit of the upstream Transformers release.
-    pub const fn commit(self) -> &'static str {
+    /// Transformers 5.23.0.
+    pub const V5_23_0: Self = Self {
+        version: Version::new(5, 23, 0),
+    };
+    /// Transformers 5.24.0.
+    pub const V5_24_0: Self = Self {
+        version: Version::new(5, 24, 0),
+    };
+    /// Transformers 5.24.1.
+    pub const V5_24_1: Self = Self {
+        version: Version::new(5, 24, 1),
+    };
+    /// Transformers 5.25.0.
+    pub const V5_25_0: Self = Self {
+        version: Version::new(5, 25, 0),
+    };
+    /// Transformers 5.25.1.
+    pub const V5_25_1: Self = Self {
+        version: Version::new(5, 25, 1),
+    };
+    /// Transformers 5.26.0.
+    pub const V5_26_0: Self = Self {
+        version: Version::new(5, 26, 0),
+    };
+    /// Transformers 5.27.0.
+    pub const V5_27_0: Self = Self {
+        version: Version::new(5, 27, 0),
+    };
+    /// Transformers 5.27.1.
+    pub const V5_27_1: Self = Self {
+        version: Version::new(5, 27, 1),
+    };
+}
+
+impl TransformersRelease {
+    /// Returns the upstream Git commit recorded for this exact release, if known.
+    /// Compatible patches without their own recorded commit return `None`.
+    pub const fn commit(self) -> Option<&'static str> {
         match self {
-            Self::V5_23_0 => "52b080b6416a7897e2af90febeb4dfad22b84d19",
-            Self::V5_24_0 => "eeee11099135592f1d03c2871fbd3d8132e5a4d7",
-            Self::V5_24_1 => "e68083bdf4035ba6d75976a3b7ce15c98a61f278",
-            Self::V5_25_0 => "100a003cfc8854ef2d743c259304ae05d4b97b1e",
-            Self::V5_25_1 => "377606c5730cb01c00c9e45b2a64849c94caac4e",
-            Self::V5_26_0 => "29794f6f32e02c53c7ef47e0435fe51e5dd569cb",
-            Self::V5_27_0 => "dbe0f7546e32e2dc3fdc19123b303289908d2e90",
-            Self::V5_27_1 => "7c10499824af65dad91c0f7e0122ab6282d5994c",
+            Self::V5_23_0 => Some("52b080b6416a7897e2af90febeb4dfad22b84d19"),
+            Self::V5_24_0 => Some("eeee11099135592f1d03c2871fbd3d8132e5a4d7"),
+            Self::V5_24_1 => Some("e68083bdf4035ba6d75976a3b7ce15c98a61f278"),
+            Self::V5_25_0 => Some("100a003cfc8854ef2d743c259304ae05d4b97b1e"),
+            Self::V5_25_1 => Some("377606c5730cb01c00c9e45b2a64849c94caac4e"),
+            Self::V5_26_0 => Some("29794f6f32e02c53c7ef47e0435fe51e5dd569cb"),
+            Self::V5_27_0 => Some("dbe0f7546e32e2dc3fdc19123b303289908d2e90"),
+            Self::V5_27_1 => Some("7c10499824af65dad91c0f7e0122ab6282d5994c"),
+            _ => None,
         }
+    }
+
+    /// Parses an exact version without checking profile compatibility.
+    /// Use [`TransformersProfile::resolve`] to check support.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VersionParseError`] if the input is not a valid [`Version`].
+    ///
+    /// ```
+    /// use crustmark::TransformersRelease;
+    ///
+    /// let release = TransformersRelease::parse("5.27.42")?;
+    /// assert_eq!(release.version.patch, 42);
+    /// assert_eq!(release.to_string(), "5.27.42");
+    /// # Ok::<(), crustmark::VersionParseError>(())
+    /// ```
+    pub fn parse(s: &str) -> Result<Self, VersionParseError> {
+        s.parse()
+    }
+}
+
+/// Formats the exact upstream version, including any release candidate suffix.
+impl fmt::Display for TransformersRelease {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.version.fmt(f)
+    }
+}
+
+/// Parses the same syntax as [`Version`], including unsupported releases.
+impl FromStr for TransformersRelease {
+    type Err = VersionParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self {
+            version: Version::from_str(s)?,
+        })
     }
 }
 
@@ -156,7 +212,7 @@ impl std::fmt::Debug for TransformersAlgorithm {
 ///     },
 ///     threshold: p_value_from_z_score(3.0),
 /// };
-/// assert_eq!(profile.resolve(), TransformersSchemeId::RedGreenLeftHashTorchCpuV1);
+/// assert_eq!(profile.resolve(), Ok(TransformersSchemeId::RedGreenLeftHashTorchCpuV1));
 /// let detector = WatermarkDetector::from_profile(&Profile::Transformers(profile))?;
 /// let result = detector.detect(&[1, 7, 11, 13, 17]);
 /// assert_eq!(result.num_scored_tokens, 3);
@@ -177,30 +233,30 @@ pub struct TransformersProfile {
 }
 
 impl TransformersProfile {
-    /// Select the Red-Green scheme for this release, seeding rule and PRF.
-    /// This mapping does not validate numeric settings.
-    pub fn resolve(&self) -> TransformersSchemeId {
-        match self.release {
-            TransformersRelease::V5_23_0
-            | TransformersRelease::V5_24_0
-            | TransformersRelease::V5_24_1
-            | TransformersRelease::V5_25_0
-            | TransformersRelease::V5_25_1
-            | TransformersRelease::V5_26_0
-            | TransformersRelease::V5_27_0
-            | TransformersRelease::V5_27_1 => match &self.algorithm {
-                TransformersAlgorithm::RedGreen {
-                    prf: TransformersPrf::TorchCpuMt19937,
-                    seeding_scheme: TransformersSeedingScheme::LeftHash,
-                    ..
-                } => TransformersSchemeId::RedGreenLeftHashTorchCpuV1,
-                TransformersAlgorithm::RedGreen {
-                    prf: TransformersPrf::TorchCpuMt19937,
-                    seeding_scheme: TransformersSeedingScheme::SelfHash,
-                    ..
-                } => TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
-            },
+    /// Selects the Red-Green scheme for this release, seeding rule and PRF.
+    /// The detector validates numeric settings during construction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolveError::UnsupportedProfile`] for release candidates and
+    /// versions outside the stable range `5.23.0..5.28.0` (exclusive end).
+    pub fn resolve(&self) -> Result<TransformersSchemeId, ResolveError> {
+        if !self.release.version.in_stable_range(SUPPORTED_RELEASES) {
+            return Err(ResolveError::UnsupportedProfile);
         }
+
+        Ok(match &self.algorithm {
+            TransformersAlgorithm::RedGreen {
+                prf: TransformersPrf::TorchCpuMt19937,
+                seeding_scheme: TransformersSeedingScheme::LeftHash,
+                ..
+            } => TransformersSchemeId::RedGreenLeftHashTorchCpuV1,
+            TransformersAlgorithm::RedGreen {
+                prf: TransformersPrf::TorchCpuMt19937,
+                seeding_scheme: TransformersSeedingScheme::SelfHash,
+                ..
+            } => TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
+        })
     }
 }
 
@@ -269,10 +325,23 @@ mod tests {
         for &(release, version, commit) in RELEASES {
             assert_eq!(version.parse(), Ok(release));
             assert_eq!(release.to_string(), version);
-            assert_eq!(release.commit(), commit, "{version}");
+            assert_eq!(release.commit(), Some(commit), "{version}");
         }
-        // Earlier releases compute p-values using a different approximation.
-        assert!("5.22.2".parse::<TransformersRelease>().is_err());
+    }
+
+    #[test]
+    fn parsing_preserves_candidate_suffixes_and_version_errors() {
+        let candidate = TransformersRelease::parse("5.27.1rc2").unwrap();
+        assert_eq!(candidate.version, Version::rc(5, 27, 1, 2));
+        assert_eq!(candidate.to_string(), "5.27.1rc2");
+        assert_eq!(candidate.commit(), None);
+        for (input, error) in [
+            ("5.27", VersionParseError::InvalidFormat),
+            ("5.27.x", VersionParseError::InvalidNumber),
+            ("5.27.1rc", VersionParseError::InvalidReleaseCandidate),
+        ] {
+            assert_eq!(TransformersRelease::parse(input), Err(error), "{input}");
+        }
     }
 
     #[test]
@@ -297,7 +366,7 @@ mod tests {
                     algorithm: red_green(seeding),
                     threshold: crate::p_value_from_z_score(3.0),
                 };
-                assert_eq!(profile.resolve(), expected, "{release} {name}");
+                assert_eq!(profile.resolve(), Ok(expected), "{release} {name}");
             }
         }
     }
