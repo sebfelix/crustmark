@@ -106,16 +106,6 @@ enum DetectorKind {
     Transformers(TransformersDetector),
 }
 
-impl DetectorKind {
-    fn validate(&self) -> Result<(), ConfigError> {
-        match self {
-            Self::TensorRtLlm(detector) => detector.context.validate()?,
-            Self::Transformers(_) | Self::Vllm(_) | Self::Sglang(_) => {}
-        }
-        Ok(())
-    }
-}
-
 /// Computes the upper-tail probability for a sum of unit-rate exponential scores.
 fn gumbel_result((count, score): (usize, f64)) -> Evaluation {
     Evaluation::new(count, score, gamma_survival_integer_shape(score, count))
@@ -141,11 +131,9 @@ pub struct WatermarkDetector {
 }
 
 impl WatermarkDetector {
+    /// Checks the shared decision threshold after provider-specific validation.
     fn new(kind: DetectorKind, threshold: f64) -> Result<Self, ConfigError> {
-        kind.validate()?;
-
         ConfigParameter::Threshold.validate_open_probability(threshold)?;
-
         Ok(Self { kind, threshold })
     }
 
@@ -168,29 +156,26 @@ impl WatermarkDetector {
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
         match profile {
             Profile::TensorRtLlm(profile) => Self::new(
-                DetectorKind::TensorRtLlm(TensorRtLlmDetector::from_profile(profile)),
+                DetectorKind::TensorRtLlm(TensorRtLlmDetector::from_profile(profile)?),
                 profile.threshold,
-            )
-            .map_err(BuildError::Config),
+            ),
 
             Profile::Vllm(profile) => Self::new(
                 DetectorKind::Vllm(VllmDetector::from_profile(profile)?),
                 profile.threshold,
-            )
-            .map_err(BuildError::Config),
+            ),
 
             Profile::Sglang(profile) => Self::new(
                 DetectorKind::Sglang(SglangDetector::from_profile(profile)?),
                 profile.threshold,
-            )
-            .map_err(BuildError::Config),
+            ),
 
             Profile::Transformers(profile) => Self::new(
                 DetectorKind::Transformers(TransformersDetector::from_profile(profile)?),
                 profile.threshold,
-            )
-            .map_err(BuildError::Config),
+            ),
         }
+        .map_err(BuildError::Config)
     }
 
     /// Scores completion tokens using the configured provider's prompt and context rules.
