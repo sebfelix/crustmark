@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 use std::fmt;
+use std::str::FromStr;
 
 /// Exact upstream version, independent of provider support and verification.
 ///
@@ -119,10 +120,96 @@ impl fmt::Display for Version {
     }
 }
 
+/// Parses a stable version from three dot-separated decimal numbers.
+/// Provider support is checked separately.
+///
+/// ```
+/// use crustmark::{Version, VersionParseError};
+///
+/// assert_eq!("5.27.1".parse(), Ok(Version::new(5, 27, 1)));
+/// assert_eq!("1.4".parse::<Version>(), Err(VersionParseError::InvalidFormat));
+/// ```
+impl FromStr for Version {
+    type Err = VersionParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let parse_u32 = |s: &str| {
+            // Rust's unsigned integer parser also accepts a leading plus sign.
+            if s.starts_with('+') {
+                return Err(VersionParseError::InvalidNumber);
+            }
+            s.parse::<u32>()
+                .map_err(|_| VersionParseError::InvalidNumber)
+        };
+
+        let mut parts = s.split('.');
+        let major = parts.next().ok_or(VersionParseError::InvalidFormat)?;
+        let minor = parts.next().ok_or(VersionParseError::InvalidFormat)?;
+        let patch = parts.next().ok_or(VersionParseError::InvalidFormat)?;
+        if parts.next().is_some() {
+            return Err(VersionParseError::InvalidFormat);
+        }
+
+        let major = parse_u32(major)?;
+        let minor = parse_u32(minor)?;
+        let patch = parse_u32(patch)?;
+        Ok(Self::new(major, minor, patch))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Version;
+    use super::{Version, VersionParseError};
     use std::fmt::{self, Write};
+
+    #[test]
+    fn stable_versions_round_trip_through_display() {
+        for version in [
+            Version::new(0, 0, 0),
+            Version::new(5, 27, 1),
+            Version::new(u32::MAX, u32::MAX, u32::MAX),
+        ] {
+            assert_eq!(version.to_string().parse(), Ok(version));
+        }
+    }
+
+    #[test]
+    fn parsing_checks_component_count_before_numbers() {
+        for input in ["", "1", "1.4", "1.4.0.", "1.4.0.1", "1.x.0.1"] {
+            assert_eq!(
+                input.parse::<Version>(),
+                Err(VersionParseError::InvalidFormat),
+                "{input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parsing_rejects_empty_signed_invalid_and_overflowing_numbers() {
+        for input in [
+            ".2.3",
+            "1..3",
+            "1.2.",
+            "v1.2.3",
+            "1.x.0",
+            "1.2.3-beta",
+            "+1.2.3",
+            "1.+2.3",
+            "1.2.+3",
+            "1.-2.3",
+            " 1.2.3",
+            "1.2.3 ",
+            "4294967296.0.0",
+            "1.4294967296.0",
+            "1.2.4294967296",
+        ] {
+            assert_eq!(
+                input.parse::<Version>(),
+                Err(VersionParseError::InvalidNumber),
+                "{input:?}"
+            );
+        }
+    }
 
     #[test]
     fn display_preserves_all_three_version_components() {
