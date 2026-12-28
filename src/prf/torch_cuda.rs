@@ -90,9 +90,87 @@ impl SortKey {
     }
 }
 
+/// Generates CUDA randperm keys in token ID order, before sorting or breaking ties.
+///
+/// Each Philox draw supplies two keys per thread. The first keys occupy one
+/// pass over the threads, followed by the second keys in the same thread order.
+/// The final draw may end partway through either pass.
+///
+/// Returns an empty vector if `n` or `thread_capacity` is zero.
+fn sort_keys(n: u32, seed: u64, thread_capacity: u32) -> Vec<u64> {
+    if thread_capacity == 0 {
+        return [].to_vec();
+    }
+
+    let sort_key = SortKey::new(n);
+    let mut keys = vec![0_u64; n as usize];
+    let stride = thread_capacity as usize;
+
+    for (block, chunk) in keys.chunks_mut(2 * stride).enumerate() {
+        let (first, second) = chunk.split_at_mut(stride.min(chunk.len()));
+
+        for (thread, slot) in first.iter_mut().enumerate() {
+            let [a, b] = philox_pairs(seed, thread as u32, block as u32);
+            *slot = sort_key.apply(a);
+            if let Some(other) = second.get_mut(thread) {
+                *other = sort_key.apply(b);
+            }
+        }
+    }
+    keys
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PhiloxPosition, SortKey, key_bits, philox_pairs};
+    use super::{PhiloxPosition, SortKey, key_bits, philox_pairs, sort_keys};
+
+    #[test]
+    fn returns_no_keys_for_empty_input_or_zero_capacity() {
+        assert!(sort_keys(0, 58, 4).is_empty());
+        assert!(sort_keys(8, 58, 0).is_empty());
+    }
+
+    #[test]
+    fn matches_individual_draws_for_complete_and_partial_passes() {
+        let seed = 58;
+        for capacity in 1..=16 {
+            // Cover every possible tail length after zero or more full blocks.
+            for n in 1..=4 * capacity + 1 {
+                let key = SortKey::new(n);
+                let expected: Vec<_> = (0..n)
+                    .map(|index| {
+                        let pos = PhiloxPosition::new(index, capacity);
+                        key.apply(philox_pairs(seed, pos.thread, pos.block)[pos.pair])
+                    })
+                    .collect();
+                assert_eq!(
+                    sort_keys(n, seed, capacity),
+                    expected,
+                    "n = {n}, capacity = {capacity}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn matches_cuda_probe_across_multiple_philox_blocks() {
+        use sha2::{Digest, Sha256};
+
+        // PyTorch 2.13 on the RTX PRO 1000 laptop GPU, 20 SMs × 1,536 threads.
+        // The probe hashes unsorted keys as little-endian 64-bit integers.
+        let mut digest = Sha256::new();
+        for key in sort_keys(128_256, (1 << 40) + 3, 30_720) {
+            digest.update(key.to_le_bytes());
+        }
+        assert_eq!(
+            digest.finalize().as_slice(),
+            &[
+                0x8d, 0x77, 0xac, 0x92, 0xfa, 0x8c, 0x5b, 0x32, 0x25, 0xa6, 0xa4, 0x94, 0x05, 0x04,
+                0x83, 0x6e, 0x28, 0x13, 0x8a, 0x5a, 0xcb, 0x86, 0x33, 0x9d, 0x4a, 0x0a, 0xe2, 0x2e,
+                0x09, 0x27, 0xba, 0x76,
+            ]
+        );
+    }
 
     #[test]
     fn reduces_the_full_draw_before_masking_low_bits() {
