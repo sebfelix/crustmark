@@ -131,12 +131,6 @@ pub struct WatermarkDetector {
 }
 
 impl WatermarkDetector {
-    /// Checks the shared decision threshold after provider-specific validation.
-    fn new(kind: DetectorKind, threshold: f64) -> Result<Self, ConfigError> {
-        ConfigParameter::Threshold.validate_open_probability(threshold)?;
-        Ok(Self { kind, threshold })
-    }
-
     /// Build a detector from a supported profile with valid settings.
     ///
     /// # Errors
@@ -154,36 +148,38 @@ impl WatermarkDetector {
     /// strictly between zero and one, and `context_width < usize::MAX`.
     /// Use [`crate::p_value_from_z_score`] to convert a Transformers z-threshold.
     pub fn from_profile(profile: &Profile) -> Result<Self, BuildError> {
-        match profile {
-            Profile::TensorRtLlm(profile) => Self::new(
-                DetectorKind::TensorRtLlm(TensorRtLlmDetector::from_profile(profile)?),
-                profile.threshold,
-            ),
-
-            Profile::Vllm(profile) => Self::new(
+        let (kind, threshold) = match profile {
+            Profile::Vllm(profile) => (
                 DetectorKind::Vllm(VllmDetector::from_profile(profile)?),
                 profile.threshold,
             ),
 
-            Profile::Sglang(profile) => Self::new(
+            Profile::Sglang(profile) => (
                 DetectorKind::Sglang(SglangDetector::from_profile(profile)?),
                 profile.threshold,
             ),
 
-            Profile::Transformers(profile) => Self::new(
+            Profile::TensorRtLlm(profile) => (
+                DetectorKind::TensorRtLlm(TensorRtLlmDetector::from_profile(profile)?),
+                profile.threshold,
+            ),
+
+            Profile::Transformers(profile) => (
                 DetectorKind::Transformers(TransformersDetector::from_profile(profile)?),
                 profile.threshold,
             ),
-        }
-        .map_err(BuildError::Config)
+        };
+
+        ConfigParameter::Threshold.validate_open_probability(threshold)?;
+        Ok(Self { kind, threshold })
     }
 
     /// Scores completion tokens using the configured provider's prompt and context rules.
     fn evaluate(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Evaluation {
         match &self.kind {
-            DetectorKind::TensorRtLlm(detector) => detector.evaluate(token_ids, prompt_token_ids),
             DetectorKind::Vllm(detector) => detector.evaluate(token_ids, prompt_token_ids),
             DetectorKind::Sglang(detector) => detector.evaluate(token_ids, prompt_token_ids),
+            DetectorKind::TensorRtLlm(detector) => detector.evaluate(token_ids, prompt_token_ids),
             DetectorKind::Transformers(detector) => detector.evaluate(token_ids, prompt_token_ids),
         }
     }
@@ -251,10 +247,10 @@ impl WatermarkDetector {
     fn detect_inner(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Detection {
         let eval = self.evaluate(token_ids, prompt_token_ids);
         let is_watermarked = match self.kind {
+            DetectorKind::Vllm(_) | DetectorKind::Sglang(_) => eval.p_value <= self.threshold,
             DetectorKind::TensorRtLlm(_) | DetectorKind::Transformers(_) => {
                 eval.p_value < self.threshold
             }
-            DetectorKind::Sglang(_) | DetectorKind::Vllm(_) => eval.p_value <= self.threshold,
         };
         Detection::new(eval, is_watermarked)
     }
