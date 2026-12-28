@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 use std::fmt;
+use std::ops::Range;
 use std::str::FromStr;
 
 /// Exact upstream version, independent of provider support and verification.
@@ -84,6 +85,14 @@ impl Version {
             rc: Some(rc),
             ..Self::new(major, minor, patch)
         }
+    }
+
+    /// Returns whether this stable release falls in `start..end` (exclusive end).
+    ///
+    /// Providers must opt into candidates explicitly, even when they sort
+    /// inside the range, as `5.28.0rc1` does in `5.23.0..5.28.0`.
+    pub(super) fn in_stable_range(&self, range: Range<Self>) -> bool {
+        self.rc.is_none() && range.contains(self)
     }
 }
 
@@ -329,6 +338,28 @@ mod tests {
         assert!(range.contains(&Version::new(5, 27, u32::MAX)));
         assert!(range.contains(&Version::rc(5, 28, 0, 1)));
         assert!(!range.contains(&Version::new(5, 28, 0)));
+    }
+
+    #[test]
+    fn stable_range_includes_the_start_and_all_patches_before_the_end() {
+        let range = Version::new(1, 0, 1)..Version::new(1, 1, 0);
+        assert!(!Version::new(1, 0, 0).in_stable_range(range.clone()));
+        assert!(Version::new(1, 0, 1).in_stable_range(range.clone()));
+        assert!(Version::new(1, 0, u32::MAX).in_stable_range(range.clone()));
+        assert!(!Version::new(1, 1, 0).in_stable_range(range));
+    }
+
+    #[test]
+    fn stable_range_rejects_candidates_that_sort_inside_the_range() {
+        let range = Version::new(5, 23, 0)..Version::new(5, 28, 0);
+        for candidate in [
+            Version::rc(5, 23, 1, 0),
+            Version::rc(5, 27, 0, 7),
+            Version::rc(5, 28, 0, u32::MAX),
+        ] {
+            assert!(range.contains(&candidate));
+            assert!(!candidate.in_stable_range(range.clone()), "{candidate}");
+        }
     }
 
     #[test]
