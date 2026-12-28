@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::fmt;
 
 /// Exact upstream version, independent of provider support and verification.
 ///
@@ -83,9 +84,50 @@ impl PartialOrd for Version {
     }
 }
 
+/// Formats stable versions as `5.27.1` and release candidates as `1.4.0rc7`.
+impl fmt::Display for Version {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)?;
+        if let Some(rc) = self.rc {
+            write!(f, "rc{rc}")?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Version;
+    use std::fmt::{self, Write};
+
+    #[test]
+    fn display_preserves_all_three_version_components() {
+        assert_eq!(Version::new(0, 36, 0).to_string(), "0.36.0");
+        assert_eq!(Version::new(5, 27, 1).to_string(), "5.27.1");
+    }
+
+    #[test]
+    fn display_appends_the_candidate_number_without_a_separator() {
+        assert_eq!(Version::rc(1, 4, 0, 0).to_string(), "1.4.0rc0");
+        assert_eq!(Version::rc(1, 4, 0, 12).to_string(), "1.4.0rc12");
+    }
+
+    #[test]
+    fn display_propagates_write_errors_in_both_parts() {
+        struct LimitedWriter(usize);
+
+        impl Write for LimitedWriter {
+            fn write_str(&mut self, text: &str) -> fmt::Result {
+                self.0 = self.0.checked_sub(text.len()).ok_or(fmt::Error)?;
+                Ok(())
+            }
+        }
+
+        let stable = Version::new(1, 4, 0);
+        let candidate = Version::rc(1, 4, 0, 7);
+        assert!(write!(LimitedWriter(0), "{stable}").is_err());
+        assert!(write!(LimitedWriter("1.4.0".len()), "{candidate}").is_err());
+    }
 
     #[test]
     fn comparisons_follow_release_order_across_all_pairs() {
