@@ -296,7 +296,7 @@ fn shuffle_ties(keys: &[u64], order: &mut [u32], seed: u64, blocks: u32) {
 ///
 /// `thread_capacity` is the generating GPU's SM count times its maximum
 /// resident threads per SM. Returns an empty vector for zero size or capacity.
-fn randperm(n: u32, seed: u64, thread_capacity: u32) -> Vec<u32> {
+pub(super) fn randperm(n: u32, seed: u64, thread_capacity: u32) -> Vec<u32> {
     if thread_capacity == 0 || n == 0 {
         return Vec::new();
     }

@@ -18,7 +18,7 @@ impl SeedGenerator {
     fn new(scheme: TransformersSeedingScheme, hashing_key: u64) -> Self {
         match scheme {
             TransformersSeedingScheme::LeftHash => Self::LeftHash(hashing_key),
-            TransformersSeedingScheme::SelfHash => Self::SelfHash(SelfHash::new(hashing_key)),
+            TransformersSeedingScheme::SelfHash => Self::SelfHash(SelfHash::new_cpu(hashing_key)),
         }
     }
 
