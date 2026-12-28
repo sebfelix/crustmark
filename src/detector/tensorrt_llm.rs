@@ -2,16 +2,19 @@ use super::Evaluation;
 use crate::context::TensorRtLlmContextPolicy;
 use crate::prf::tensorrt_llm::{context_seed, philox_uniform, secondary_key};
 use crate::statistics::gamma_survival_integer_shape;
-use crate::{TensorRtLlmAlgorithm, TensorRtLlmProfile, TensorRtLlmSchemeId};
+use crate::{BuildError, TensorRtLlmAlgorithm, TensorRtLlmProfile, TensorRtLlmSchemeId};
 
+/// Scoring keys and validated context policy for TensorRT-LLM Gumbel detection.
 pub(super) struct TensorRtLlmDetector {
     primary: u64,
     secondary: Option<u64>,
-    pub(super) context: TensorRtLlmContextPolicy,
+    context: TensorRtLlmContextPolicy,
 }
 
 impl TensorRtLlmDetector {
-    pub(super) fn from_profile(profile: &TensorRtLlmProfile) -> Self {
+    /// Derives the secondary key for dual-key profiles and checks the context
+    /// width and history limit before the parent detector validates the threshold.
+    pub(super) fn from_profile(profile: &TensorRtLlmProfile) -> Result<Self, BuildError> {
         let (TensorRtLlmAlgorithm::Gumbel {
             key,
             context_width,
@@ -30,7 +33,7 @@ impl TensorRtLlmDetector {
             TensorRtLlmSchemeId::GumbelPhiloxV1 => None,
             TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1 => Some(secondary_key(*key)),
         };
-        Self {
+        let detector = Self {
             primary: *key,
             secondary,
             context: TensorRtLlmContextPolicy {
@@ -38,7 +41,10 @@ impl TensorRtLlmDetector {
                 deduplicate_contexts: *deduplicate_contexts,
                 deduplicate_contexts_max_history: *deduplicate_contexts_max_history,
             },
-        }
+        };
+
+        detector.context.validate()?;
+        Ok(detector)
     }
 
     /// Scores completion tokens using the available prompt context. Dual-key

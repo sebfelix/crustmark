@@ -137,6 +137,38 @@ fn threshold_is_exclusive_and_debug_redacts_both_variants() {
 }
 
 #[test]
+fn both_schemes_validate_context_before_threshold() {
+    for json in [SINGLE, DUAL] {
+        let fixture: Value = serde_json::from_str(json).unwrap();
+        let algorithm = fixture["algorithm"].as_str().unwrap();
+        let mut input = fixture["references"][0]["in"].clone();
+        input["p_value_threshold"] = 0.0.into();
+        for width in [0, 65] {
+            input["context_width"] = width.into();
+            let settings = Profile::TensorRtLlm(profile(algorithm, &input));
+            assert_eq!(
+                WatermarkDetector::from_profile(&settings).err(),
+                Some(BuildError::Config(ConfigError::OutOfRange {
+                    parameter: ConfigParameter::ContextWidth,
+                    min: 1,
+                    max: 64,
+                })),
+                "{algorithm}, width={width}"
+            );
+        }
+        input["context_width"] = 2.into();
+        let settings = Profile::TensorRtLlm(profile(algorithm, &input));
+        assert_eq!(
+            WatermarkDetector::from_profile(&settings).err(),
+            Some(BuildError::Config(ConfigError::InvalidOpenProbability {
+                parameter: ConfigParameter::Threshold,
+            })),
+            "{algorithm}"
+        );
+    }
+}
+
+#[test]
 fn invalid_history_fails_during_construction() {
     let profile = Profile::TensorRtLlm(TensorRtLlmProfile {
         release: TensorRtLlmRelease::V1_4_0Rc7,
