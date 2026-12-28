@@ -1,5 +1,5 @@
 use crustmark::{
-    BuildError, ConfigError, ConfigParameter, DetectionDetails, Profile, SchemeId,
+    BuildError, ConfigError, ConfigParameter, DetectionDetails, Profile, ResolveError, SchemeId,
     TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
     TransformersSchemeId, TransformersSeedingScheme, WatermarkDetector, p_value_from_z_score,
     resolve,
@@ -35,11 +35,37 @@ fn profile_resolves_both_schemes_and_preserves_release_commit() {
         ),
     ] {
         let profile = Profile::Transformers(settings(scheme));
-        assert_eq!(
-            profile.commit(),
-            Some(TransformersRelease::V5_27_1.commit())
-        );
+        assert_eq!(profile.commit(), TransformersRelease::V5_27_1.commit());
         assert_eq!(resolve(&profile), Ok(SchemeId::Transformers(expected)));
+
+        let mut patch = settings(scheme);
+        patch.release = TransformersRelease::parse("5.27.42").unwrap();
+        let profile = Profile::Transformers(patch);
+        assert_eq!(profile.commit(), None);
+        assert_eq!(resolve(&profile), Ok(SchemeId::Transformers(expected)));
+        WatermarkDetector::from_profile(&profile).unwrap();
+    }
+}
+
+#[test]
+fn unsupported_versions_parse_but_fail_resolution_and_detector_construction() {
+    // Releases before 5.23.0 use a different p-value approximation.
+    for version in ["5.22.2", "5.27.1rc1", "5.28.0rc1", "5.28.0"] {
+        let mut settings = settings(TransformersSeedingScheme::LeftHash);
+        settings.release = TransformersRelease::parse(version).unwrap();
+        let profile = Profile::Transformers(settings);
+        assert_eq!(
+            resolve(&profile),
+            Err(ResolveError::UnsupportedProfile),
+            "{version}"
+        );
+        assert!(
+            matches!(
+                WatermarkDetector::from_profile(&profile),
+                Err(BuildError::Resolve(ResolveError::UnsupportedProfile))
+            ),
+            "{version}"
+        );
     }
 }
 

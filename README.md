@@ -182,7 +182,7 @@ use crustmark::{
 };
 
 let profile = Profile::TensorRtLlm(TensorRtLlmProfile {
-    release: TensorRtLlmRelease::V1_4_0Rc7,
+    release: TensorRtLlmRelease::V1_4_0_RC7,
     algorithm: TensorRtLlmAlgorithm::GumbelDualKey {
         prf: TensorRtLlmPrf::Philox,
         key: 42,

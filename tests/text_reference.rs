@@ -439,7 +439,7 @@ mod sglang_generated {
             let fixture: Value = serde_json::from_str(json).unwrap();
             assert_eq!(fixture["engine"], "sglang");
             assert_eq!(fixture["version"], "1.0.1");
-            assert_eq!(fixture["commit"], SglangRelease::V1_0_1.commit());
+            assert_eq!(fixture["commit"], SglangRelease::V1_0_1.commit().unwrap());
             assert_eq!(fixture["algorithm"], algorithm);
             assert_eq!(fixture["tokenizer"]["repo_id"], MODEL);
             assert_eq!(fixture["tokenizer"]["commit"], REVISION);

@@ -43,7 +43,7 @@ fn sglang_profile(algorithm: SglangAlgorithm) -> Profile {
 
 fn tensorrt_llm_profile(algorithm: TensorRtLlmAlgorithm) -> Profile {
     Profile::TensorRtLlm(TensorRtLlmProfile {
-        release: TensorRtLlmRelease::V1_4_0Rc7,
+        release: TensorRtLlmRelease::V1_4_0_RC7,
         algorithm,
         threshold: 0.01,
     })

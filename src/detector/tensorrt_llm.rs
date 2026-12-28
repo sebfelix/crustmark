@@ -29,7 +29,7 @@ impl TensorRtLlmDetector {
             deduplicate_contexts_max_history,
             ..
         }) = &profile.algorithm;
-        let secondary = match profile.resolve() {
+        let secondary = match profile.resolve()? {
             TensorRtLlmSchemeId::GumbelPhiloxV1 => None,
             TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1 => Some(secondary_key(*key)),
         };

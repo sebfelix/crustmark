@@ -53,10 +53,10 @@ impl Profile {
     /// Use [`resolve`] to check whether the profile is supported.
     pub const fn commit(&self) -> Option<&'static str> {
         match self {
-            Self::Vllm(profile) => Some(profile.release.commit()),
-            Self::Sglang(profile) => Some(profile.release.commit()),
-            Self::TensorRtLlm(profile) => Some(profile.release.commit()),
-            Self::Transformers(profile) => Some(profile.release.commit()),
+            Self::Vllm(profile) => profile.release.commit(),
+            Self::Sglang(profile) => profile.release.commit(),
+            Self::TensorRtLlm(profile) => profile.release.commit(),
+            Self::Transformers(profile) => profile.release.commit(),
         }
     }
 }
@@ -78,7 +78,7 @@ pub fn resolve(profile: &Profile) -> Result<SchemeId, ResolveError> {
     match profile {
         Profile::Vllm(profile) => profile.resolve().map(SchemeId::Vllm),
         Profile::Sglang(profile) => profile.resolve().map(SchemeId::Sglang),
-        Profile::TensorRtLlm(profile) => Ok(SchemeId::TensorRtLlm(profile.resolve())),
+        Profile::TensorRtLlm(profile) => profile.resolve().map(SchemeId::TensorRtLlm),
         Profile::Transformers(profile) => profile.resolve().map(SchemeId::Transformers),
     }
 }
@@ -99,6 +99,8 @@ mod tests {
             SglangRelease::V0_5_23,
             SglangRelease::V1_0_0,
             SglangRelease::V1_0_1,
+            SglangRelease::parse("0.5.24").unwrap(),
+            SglangRelease::parse("1.0.2").unwrap(),
         ] {
             let profile = Profile::Sglang(SglangProfile {
                 release,
@@ -110,7 +112,7 @@ mod tests {
                 },
                 threshold: 0.01,
             });
-            assert_eq!(profile.commit(), Some(release.commit()));
+            assert_eq!(profile.commit(), release.commit());
             assert_eq!(
                 resolve(&profile),
                 Ok(SchemeId::Sglang(SglangSchemeId::GumbelMurmurHash3V1)),
@@ -145,22 +147,97 @@ mod tests {
             skip_first_ngram_calls: false,
         };
         assert_eq!(algorithm.to_string(), "synthid");
-        for release in [
-            SglangRelease::V0_5_22,
-            SglangRelease::V0_5_23,
-            SglangRelease::V1_0_0,
-            SglangRelease::V1_0_1,
+        for (version, supported) in [
+            ("0.5.22", false),
+            ("0.5.23", false),
+            ("1.0.0", false),
+            ("1.0.1", true),
+            ("1.0.2", true),
+            ("1.0.2rc1", false),
+            ("1.1.0", false),
         ] {
+            let release = SglangRelease::parse(version).unwrap();
             let profile = Profile::Sglang(SglangProfile {
                 release,
                 algorithm: algorithm.clone(),
                 threshold: 0.01,
             });
-            let expected = match release {
-                SglangRelease::V1_0_1 => Ok(SchemeId::Sglang(SglangSchemeId::SynthIdV1)),
-                _ => Err(ResolveError::UnsupportedProfile),
+            let expected = if supported {
+                Ok(SchemeId::Sglang(SglangSchemeId::SynthIdV1))
+            } else {
+                Err(ResolveError::UnsupportedProfile)
             };
             assert_eq!(resolve(&profile), expected, "SGLang {release}");
+        }
+    }
+
+    #[test]
+    fn sglang_rejects_gaps_and_candidates() {
+        for version in ["0.5.21", "0.5.24rc1", "0.6.0", "0.9.9", "1.0.1rc1", "1.1.0"] {
+            let profile = Profile::Sglang(SglangProfile {
+                release: SglangRelease::parse(version).unwrap(),
+                algorithm: SglangAlgorithm::Gumbel {
+                    prf: SglangPrf::MurmurHash3,
+                    key: 42,
+                    context_window: 4,
+                    max_contexts: 4096,
+                },
+                threshold: 0.01,
+            });
+            assert_eq!(
+                resolve(&profile),
+                Err(ResolveError::UnsupportedProfile),
+                "{version}"
+            );
+            assert_eq!(
+                WatermarkDetector::from_profile(&profile).err(),
+                Some(BuildError::Resolve(ResolveError::UnsupportedProfile)),
+                "{version}"
+            );
+        }
+    }
+
+    #[test]
+    fn vllm_checks_compatibility_independently_of_recorded_commits() {
+        for (version, supported) in [
+            ("0.29.99", false),
+            ("0.30.1", true),
+            ("0.36.42", true),
+            ("0.36.1rc1", false),
+            ("0.37.0rc1", false),
+            ("0.37.0", false),
+        ] {
+            let release = VllmRelease::parse(version).unwrap();
+            assert_eq!(release.to_string(), version);
+            let profile = Profile::Vllm(VllmProfile {
+                release,
+                algorithm: Gumbel {
+                    prf: Philox,
+                    key: 42,
+                    context_width: 2,
+                    deduplicate_contexts: true,
+                },
+                threshold: 0.01,
+            });
+            assert_eq!(profile.commit(), None);
+            if supported {
+                assert_eq!(
+                    resolve(&profile),
+                    Ok(SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1))
+                );
+                WatermarkDetector::from_profile(&profile).unwrap();
+            } else {
+                assert_eq!(
+                    resolve(&profile),
+                    Err(ResolveError::UnsupportedProfile),
+                    "{version}"
+                );
+                assert_eq!(
+                    WatermarkDetector::from_profile(&profile).err(),
+                    Some(BuildError::Resolve(ResolveError::UnsupportedProfile)),
+                    "{version}"
+                );
+            }
         }
     }
 
@@ -182,7 +259,7 @@ mod tests {
             ..profile.clone()
         };
         let profile = Profile::Vllm(profile);
-        assert_eq!(profile.commit(), Some(release.commit()));
+        assert_eq!(profile.commit(), release.commit());
         assert_eq!(
             resolve(&profile),
             Ok(SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1))
