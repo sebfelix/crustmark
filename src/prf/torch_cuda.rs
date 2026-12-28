@@ -133,9 +133,9 @@ impl SortKey {
         })
     }
 
-    /// Lazily yields all `n` keys in Philox draw order for rank comparisons.
+    /// Lazily yields keys for token IDs `0..n` in Philox draw order.
     /// Each thread's keys are adjacent, so positions need not match token IDs.
-    /// Use the same `n` as in [`Self::new`].
+    /// A shorter prefix retains the full vocabulary's key width from [`Self::new`].
     ///
     /// # Panics
     ///
@@ -150,6 +150,20 @@ impl SortKey {
 
             self.block_keys(seed, block, thread_capacity, len)
         })
+    }
+
+    /// Returns the token's zero-based position within its tie group before shuffling.
+    ///
+    /// Stable sorting puts exactly the smaller token IDs with the same key
+    /// before this token in the group. `pivot` is the target token's key.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `thread_capacity` is zero.
+    fn tie_position(&self, seed: u64, token_id: u32, thread_capacity: u32, pivot: u64) -> usize {
+        self.iter(token_id, seed, thread_capacity)
+            .filter(|key| *key == pivot)
+            .count()
     }
 }
 
@@ -637,6 +651,44 @@ mod tests {
     fn returns_no_keys_for_empty_input_or_zero_capacity() {
         assert!(sort_keys(0, 58, 4).is_empty());
         assert!(sort_keys(8, 58, 0).is_empty());
+    }
+
+    #[test]
+    fn tie_position_matches_stable_order_for_recorded_cuda_ties() {
+        // The last case uses 64-bit keys even though both tied IDs are below
+        // the size threshold for switching to the wider key type.
+        for (n, seed, ids) in [
+            (32, 58, [0, 5]),
+            (30_083, 16, [1_014, 22_781]),
+            (30_084, 13, [62, 20_183]),
+        ] {
+            let key = SortKey::new(n);
+            let keys = sort_keys(n, seed, 30_720);
+            let pivot = keys[ids[0] as usize];
+            let group: Vec<_> = stable_order(&keys)
+                .into_iter()
+                .filter(|&id| keys[id as usize] == pivot)
+                .collect();
+            assert_eq!(group, ids);
+            for (position, id) in group.into_iter().enumerate() {
+                assert_eq!(
+                    key.tie_position(seed, id, 30_720, pivot),
+                    position,
+                    "n = {n}, id = {id}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tie_position_counts_only_lower_ids_across_philox_blocks() {
+        // The probe model gives IDs 7, 8 and 15 the same key. With four
+        // threads, ID 8 starts the second block and ID 15 ends it.
+        let key = SortKey::new(32);
+        for (position, id) in [7, 8, 15].into_iter().enumerate() {
+            assert_eq!(key.at(1267, id, 4), 7973);
+            assert_eq!(key.tie_position(1267, id, 4, 7973), position);
+        }
     }
 
     #[test]
