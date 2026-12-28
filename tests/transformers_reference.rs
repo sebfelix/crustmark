@@ -79,6 +79,8 @@ fn token_cases_match_transformers_cpu() {
         let ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();
         let detector = WatermarkDetector::from_profile(&profile(input)).unwrap();
         check(detector.detect(&ids), case);
+        // A separate prompt must leave the completion-only reference unchanged.
+        check(detector.detect_with_prompt(&ids, &[17, 23, 42]), case);
     }
 }
 

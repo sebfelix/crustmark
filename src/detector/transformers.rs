@@ -3,7 +3,7 @@ use crate::context::TransformersContextPolicy;
 use crate::prf::torch_cpu::is_green;
 use crate::prf::transformers::{SelfHash, lefthash_seed};
 use crate::{
-    ConfigError, ConfigParameter, DetectionDetails, TransformersAlgorithm, TransformersProfile,
+    BuildError, ConfigParameter, DetectionDetails, TransformersAlgorithm, TransformersProfile,
     TransformersSeedingScheme, p_value_from_z_score,
 };
 
@@ -51,7 +51,7 @@ pub(super) struct TransformersDetector {
 impl TransformersDetector {
     /// Validates the algorithm settings before building any key-specific state.
     /// The enclosing detector handles the decision threshold.
-    pub(super) fn from_profile(profile: &TransformersProfile) -> Result<Self, ConfigError> {
+    pub(super) fn from_profile(profile: &TransformersProfile) -> Result<Self, BuildError> {
         let TransformersAlgorithm::RedGreen {
             seeding_scheme,
             hashing_key,
@@ -111,10 +111,15 @@ impl TransformersDetector {
     /// Stores the z-score in [`Evaluation::score`] and its upper-tail probability
     /// in [`Evaluation::p_value`]. Red-Green details are always present.
     ///
+    /// Both seeding schemes ignore separately supplied prompt tokens.
     /// With no scored tokens the green fraction is undefined. We report a neutral
     /// score of zero and a p-value of one to prevent a positive detection.
     /// If tokens were scored but none were green, the fraction is `Some(0.0)`.
-    pub(super) fn evaluate(&self, token_ids: &[u32]) -> Evaluation {
+    pub(super) fn evaluate(
+        &self,
+        token_ids: &[u32],
+        _prompt_token_ids: Option<&[u32]>,
+    ) -> Evaluation {
         let (num_scored_tokens, num_green_tokens) = self.count_tokens(token_ids);
         if num_scored_tokens == 0 {
             return Evaluation {
@@ -151,7 +156,7 @@ impl TransformersDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TransformersPrf, TransformersRelease};
+    use crate::{ConfigError, TransformersPrf, TransformersRelease};
 
     fn profile(
         vocab_size: usize,
@@ -177,7 +182,7 @@ mod tests {
     #[test]
     fn evaluation_without_scored_tokens_is_neutral() {
         let detector = TransformersDetector::from_profile(&profile(128, 0.25, 2)).unwrap();
-        let result = detector.evaluate(&[7, 11, 13]);
+        let result = detector.evaluate(&[7, 11, 13], None);
         assert_eq!(result.num_scored_tokens, 0);
         assert_eq!(result.score, 0.0);
         assert_eq!(result.p_value, 1.0);
@@ -194,7 +199,7 @@ mod tests {
     fn scored_tokens_without_green_hits_have_a_zero_fraction() {
         // The configured ratio rounds down to an empty greenlist.
         let detector = TransformersDetector::from_profile(&profile(128, 0.001, 1)).unwrap();
-        let result = detector.evaluate(&[3, 5, 11]);
+        let result = detector.evaluate(&[3, 5, 11], None);
         assert_eq!(result.num_scored_tokens, 2);
         assert!(matches!(
             result.details,
@@ -217,7 +222,7 @@ mod tests {
         *ignore_repeated_ngrams = false;
         *bos_token_id = Some(1);
         let detector = TransformersDetector::from_profile(&profile).unwrap();
-        let result = detector.evaluate(&[7, 11, 13, 7, 11, 17, 0, 127]);
+        let result = detector.evaluate(&[7, 11, 13, 7, 11, 17, 0, 127], None);
         assert_eq!(result.num_scored_tokens, 7);
         assert!((result.score - (-0.08247860988423232)).abs() < 1e-14);
         assert!((result.p_value - 0.5328669363939076).abs() < 1e-14);
@@ -239,7 +244,7 @@ mod tests {
         } = &mut profile.algorithm;
         *ignore_repeated_ngrams = false;
         let detector = TransformersDetector::from_profile(&profile).unwrap();
-        let result = detector.evaluate(&[3; 4]);
+        let result = detector.evaluate(&[3; 4], None);
         assert_eq!(result.num_scored_tokens, 3);
         assert_eq!(result.score, 3.0);
         assert!((result.p_value - 0.0013498980316300957).abs() < 1e-16);
@@ -319,11 +324,11 @@ mod tests {
         for size in [0, max + 1, usize::MAX] {
             assert_eq!(
                 TransformersDetector::from_profile(&profile(size, 0.25, 1)).err(),
-                Some(ConfigError::OutOfRange {
+                Some(BuildError::Config(ConfigError::OutOfRange {
                     parameter: ConfigParameter::VocabSize,
                     min: 1,
                     max
-                })
+                }))
             );
         }
     }
@@ -333,11 +338,11 @@ mod tests {
         for width in [0, usize::MAX] {
             assert_eq!(
                 TransformersDetector::from_profile(&profile(11, 0.25, width)).err(),
-                Some(ConfigError::OutOfRange {
+                Some(BuildError::Config(ConfigError::OutOfRange {
                     parameter: ConfigParameter::ContextWidth,
                     min: 1,
                     max: usize::MAX - 1,
-                })
+                }))
             );
         }
     }
@@ -347,9 +352,9 @@ mod tests {
         for ratio in [-0.1, 0.0, 1.0, 1.1, f64::NAN] {
             assert_eq!(
                 TransformersDetector::from_profile(&profile(11, ratio, 1)).err(),
-                Some(ConfigError::InvalidOpenProbability {
+                Some(BuildError::Config(ConfigError::InvalidOpenProbability {
                     parameter: ConfigParameter::GreenlistRatio,
-                })
+                }))
             );
         }
     }

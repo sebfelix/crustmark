@@ -181,17 +181,10 @@ impl WatermarkDetector {
     /// Scores completion tokens using the configured provider's prompt and context rules.
     fn evaluate(&self, token_ids: &[u32], prompt_token_ids: Option<&[u32]>) -> Evaluation {
         match &self.kind {
-            // TensorRT-LLM
             DetectorKind::TensorRtLlm(detector) => detector.evaluate(token_ids, prompt_token_ids),
-
-            // vLLM
             DetectorKind::Vllm(detector) => detector.evaluate(token_ids, prompt_token_ids),
-
-            // SGLang
             DetectorKind::Sglang(detector) => detector.evaluate(token_ids, prompt_token_ids),
-
-            // Transformers
-            DetectorKind::Transformers(detector) => detector.evaluate(token_ids),
+            DetectorKind::Transformers(detector) => detector.evaluate(token_ids, prompt_token_ids),
         }
     }
 
