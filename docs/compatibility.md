@@ -4,9 +4,19 @@ Choose the profile for the engine and release that generated the tokens.
 Releases share a scheme ID when their algorithm and PRF semantics match.
 The tables list the inner variants of each provider’s `SchemeId`.
 
+**Compatible** means that `resolve(&profile)` can select a scheme for the given
+release, algorithm and PRF. The [supported ranges](../README.md) include
+stable patches up to the exclusive upper bound. For example, SGLang `1.0.0`
+supports both Gumbel algorithms. SynthID starts at `1.0.1`. A later patch
+in the same minor series inherits support unless an explicit exception applies.
+The gap between SGLang `0.5.x` and `1.0.x` remains unsupported.
+
 **Verified** means that Crustmark matches reference cases evaluated with the linked
 upstream commit. Token counts and decisions must match exactly. Scores and p-values
 use a relative tolerance of `1e-12` unless specified below.
+Use `profile.commit()` to retrieve the recorded commit. A patch with no recorded
+commit returns `None` and retains its exact version. It never inherits another
+patch's commit.
 
 ## vLLM
 
@@ -115,6 +125,9 @@ candidate from 128 token IDs at each step. The wrong-key case reuses those IDs. 
 fixtures include positive and wrong-key controls at probabilities 0.1, 0.5 and 0.9.
 
 ## TensorRT-LLM
+
+**Work in progress.** Only `1.4.0rc7` is enabled. Other candidates and the stable
+`1.4.0` release require separate verification before they can be enabled.
 
 The [integration tests](../tests/tensorrt_llm_reference.rs) compare token counts,
 scores, p-values and decisions with NVIDIA's [CPU detector](https://github.com/NVIDIA/TensorRT-LLM/blob/d420e3d96405f6ed673a17a50030a7f0f5aca593/tensorrt_llm/watermark/detector.py).

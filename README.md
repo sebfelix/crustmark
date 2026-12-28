@@ -2,15 +2,17 @@
 
 Crustmark detects watermarks in token IDs or text from vLLM, SGLang, TensorRT-LLM and Hugging Face Transformers.
 
-| Engine | Verified releases | Algorithms | PRF |
+| Engine | Compatible releases | Algorithms | PRF |
 | --- | --- | --- | --- |
-| vLLM | 0.30.0–0.36.0 | Gumbel-max and dual-key Gumbel-max | Philox |
-| SGLang | 0.5.22, 0.5.23, 1.0.0, 1.0.1 | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
-| SGLang | 1.0.1 | SynthID (`synthid`) | SynthID 64-bit hash |
-| TensorRT-LLM | 1.4.0rc7 (release candidate) | Gumbel and dual-key Gumbel | Philox |
-| Transformers | 5.23.0–5.27.1 | Red-Green (`lefthash`, `selfhash`) | PyTorch CPU MT19937 |
+| vLLM | `>=0.30.0, <0.37.0` | Gumbel-max and dual-key Gumbel-max | Philox |
+| SGLang | `>=0.5.22, <0.6.0` or `>=1.0.0, <1.1.0` | Single-key and dual-key Aaronson-Gumbel | MurmurHash3 |
+| SGLang | `>=1.0.1, <1.1.0` | SynthID (`synthid`) | SynthID 64-bit hash |
+| TensorRT-LLM (WIP) | `1.4.0rc7` only | Gumbel and dual-key Gumbel | Philox |
+| Transformers | `>=5.23.0, <5.28.0` | Red-Green (`lefthash`, `selfhash`) | PyTorch CPU MT19937 |
 
-See the [compatibility matrix](docs/compatibility.md) for verified releases and numerical tolerances.
+Ranges include all stable patches within their bounds. Release candidates require
+explicit support. The [compatibility matrix](docs/compatibility.md) lists the exact
+releases verified against upstream reference cases and the numerical tolerances used.
 
 ## Cargo features
 
@@ -30,6 +32,17 @@ The `text` feature adds `TextDetector::new` and `TextDetector::from_profile` for
 use with an existing `tokenizers::Tokenizer`. The default `hub` feature includes
 `text` and enables `TextDetector::from_spec` for loading a pinned tokenizer revision.
 Disable default features when selecting `text` alone because Cargo features are additive.
+
+## Choose the engine release
+
+Pass the exact version used during generation. For example, a hypothetical
+vLLM `0.36.42` deployment can use `VllmRelease::parse("0.36.42")` even though
+there is no named constant for that patch. Parsing checks syntax.
+`resolve(&profile)` checks that the release, algorithm and PRF work together.
+`WatermarkDetector::from_profile` also performs this check and validates the settings.
+
+`profile.commit()` returns the recorded upstream commit for the exact release.
+An unverified patch returns `None` even when the profile resolves successfully.
 
 ## Detect a watermark in vLLM token IDs
 
