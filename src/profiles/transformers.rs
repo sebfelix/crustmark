@@ -112,13 +112,52 @@ pub enum TransformersSeedingScheme {
     SelfHash,
 }
 
-/// Transformers pseudorandom functions supported by the profile registry.
+/// PyTorch permutation generator used by Transformers during generation.
+///
+/// The string representation preserves the CUDA thread capacity, for example
+/// `torch_cuda_philox:30720`. Parsing alone does not check detector support.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
 pub enum TransformersPrf {
     /// PyTorch's CPU `randperm` using MT19937. CUDA produces different permutations.
     #[strum(serialize = "torch_cpu_mt19937")]
     TorchCpuMt19937,
+
+    /// PyTorch's CUDA `randperm` using Philox.
+    #[strum(to_string = "torch_cuda_philox:{thread_capacity}")]
+    TorchCudaPhilox {
+        /// SM count times maximum resident threads per SM on the generating GPU.
+        thread_capacity: u32,
+    },
+}
+
+/// Parses the CPU name or the CUDA name followed by a decimal `u32` capacity.
+/// Zero is syntactically valid but cannot reproduce a CUDA permutation.
+impl FromStr for TransformersPrf {
+    type Err = strum::ParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if let Some(value) = s.strip_prefix("torch_cuda_philox:") {
+            let thread_capacity = value
+                .parse::<u32>()
+                .map_err(|_| strum::ParseError::VariantNotFound)?;
+            return Ok(Self::TorchCudaPhilox { thread_capacity });
+        }
+        if s == "torch_cpu_mt19937" {
+            return Ok(Self::TorchCpuMt19937);
+        }
+
+        Err(strum::ParseError::VariantNotFound)
+    }
+}
+
+/// Accepts the same CPU and CUDA names as [`FromStr`].
+impl TryFrom<&str> for TransformersPrf {
+    type Error = strum::ParseError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
+    }
 }
 
 /// Transformers watermarking schemes identified by algorithm and PRF semantics.
@@ -238,7 +277,7 @@ impl TransformersProfile {
     ///
     /// # Errors
     ///
-    /// Returns [`ResolveError::UnsupportedProfile`] for release candidates and
+    /// Returns [`ResolveError::UnsupportedProfile`] for CUDA profiles, release candidates and
     /// versions outside the stable range `5.23.0..5.28.0` (exclusive end).
     pub fn resolve(&self) -> Result<TransformersSchemeId, ResolveError> {
         if !self.release.version.in_stable_range(SUPPORTED_RELEASES) {
@@ -256,6 +295,10 @@ impl TransformersProfile {
                 seeding_scheme: TransformersSeedingScheme::SelfHash,
                 ..
             } => TransformersSchemeId::RedGreenSelfHashTorchCpuV1,
+            TransformersAlgorithm::RedGreen {
+                prf: TransformersPrf::TorchCudaPhilox { .. },
+                ..
+            } => return Err(ResolveError::UnsupportedProfile),
         })
     }
 }
@@ -386,5 +429,58 @@ mod tests {
         let prf = TransformersPrf::TorchCpuMt19937;
         assert_eq!(prf.to_string(), "torch_cpu_mt19937");
         assert_eq!("torch_cpu_mt19937".parse(), Ok(prf));
+        assert_eq!(TransformersPrf::try_from("torch_cpu_mt19937"), Ok(prf));
+    }
+
+    #[test]
+    fn cuda_prf_round_trips_with_capacity() {
+        for thread_capacity in [0, 1, 30_720, u32::MAX] {
+            let prf = TransformersPrf::TorchCudaPhilox { thread_capacity };
+            let name = format!("torch_cuda_philox:{thread_capacity}");
+            assert_eq!(prf.to_string(), name);
+            assert_eq!(name.parse(), Ok(prf));
+            assert_eq!(TransformersPrf::try_from(name.as_str()), Ok(prf));
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_prfs_and_malformed_capacities() {
+        for input in [
+            "unknown",
+            "torch_cpu_mt19937:1",
+            "torch_cuda_philox",
+            "torch_cuda_philox:",
+            "torch_cuda_philox:abc",
+            "torch_cuda_philox:-1",
+            "torch_cuda_philox:4294967296",
+            "torch_cuda_philox:30720:1",
+        ] {
+            assert_eq!(TransformersPrf::try_from(input), input.parse(), "{input}");
+            assert_eq!(
+                input.parse::<TransformersPrf>(),
+                Err(strum::ParseError::VariantNotFound),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn cuda_profiles_cannot_resolve_to_cpu_schemes() {
+        for scheme in [
+            TransformersSeedingScheme::LeftHash,
+            TransformersSeedingScheme::SelfHash,
+        ] {
+            let mut algorithm = red_green(scheme);
+            let TransformersAlgorithm::RedGreen { prf, .. } = &mut algorithm;
+            *prf = TransformersPrf::TorchCudaPhilox {
+                thread_capacity: 30_720,
+            };
+            let profile = TransformersProfile {
+                release: TransformersRelease::V5_27_1,
+                algorithm,
+                threshold: 0.01,
+            };
+            assert_eq!(profile.resolve(), Err(ResolveError::UnsupportedProfile));
+        }
     }
 }
