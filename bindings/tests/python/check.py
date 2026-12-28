@@ -20,14 +20,14 @@ def profile_for(fixture, options):
     args.pop("token_ids")
     args.pop("prompt_token_ids", None)
     threshold = args.pop("p_value_threshold", 0.01)
-    version = "V" + fixture["version"].replace(".", "_").replace("rc", "_RC")
+    version = fixture["version"]
     if engine == "vllm":
-        release = getattr(cm.VllmRelease, version)
+        release = cm.VllmRelease.parse(version)
         args["prf"] = getattr(cm.VllmPrf, args["prf"].upper())
         algorithm = getattr(cm.VllmAlgorithm, name)(**args)
         profile = cm.Profile.from_vllm(cm.VllmProfile(release, algorithm, threshold))
     elif engine == "sglang":
-        release = getattr(cm.SglangRelease, version)
+        release = cm.SglangRelease.parse(version)
         if name == "synthid":
             algorithm = cm.SglangAlgorithm.synth_id(**args)
         else:
@@ -38,7 +38,7 @@ def profile_for(fixture, options):
             algorithm = getattr(cm.SglangAlgorithm, name)(cm.SglangPrf.MURMUR_HASH3, **args)
         profile = cm.Profile.from_sglang(cm.SglangProfile(release, algorithm, threshold))
     elif engine == "tensorrt_llm":
-        release = getattr(cm.TensorRtLlmRelease, version)
+        release = cm.TensorRtLlmRelease.parse(version)
         args.pop("alpha", None)  # TensorRT-LLM uses alpha only for generation.
         args["prf"] = getattr(cm.TensorRtLlmPrf, args["prf"].upper())
         args["deduplicate_contexts"] = getattr(
@@ -46,10 +46,23 @@ def profile_for(fixture, options):
         )
         algorithm = getattr(cm.TensorRtLlmAlgorithm, name)(**args)
         profile = cm.Profile.from_tensor_rt_llm(cm.TensorRtLlmProfile(release, algorithm, threshold))
+    elif engine == "transformers":
+        release = cm.TransformersRelease.parse(version)
+        threshold = cm.p_value_from_z_score(args.pop("z_threshold"))
+        args["prf"] = cm.TransformersPrf.TORCH_CPU_MT19937
+        args["seeding_scheme"] = {
+            "lefthash": cm.TransformersSeedingScheme.LEFT_HASH,
+            "selfhash": cm.TransformersSeedingScheme.SELF_HASH,
+        }[args["seeding_scheme"]]
+        algorithm = cm.TransformersAlgorithm.red_green(**args)
+        profile = cm.Profile.from_transformers(cm.TransformersProfile(release, algorithm, threshold))
     else:
         raise AssertionError(engine)
+    CHECK.assertEqual(release.commit(), fixture["commit"])
+    # The generated wrapper prints only the variant name, never key material.
+    variant = "SynthId" if name == "synthid" else name.title().replace("_", "")
     for display in (str, repr):
-        CHECK.assertIn("<redacted>", display(algorithm))
+        CHECK.assertEqual(display(algorithm), variant)
     return profile
 
 
@@ -76,7 +89,14 @@ def compare(detector, case, label):
     # TensorRT-LLM distinguishes unknown prompts from explicitly empty ones.
     result = detector.detect(tokens) if prompt is None else detector.detect_with_prompt(tokens, prompt)
     CHECK.assertIsInstance(result, cm.Detection)
-    if "apply_mask" in output:
+    if "z_score" in output:
+        expected = dict(output, score=output["z_score"])
+        CHECK.assertIsInstance(result.details, cm.DetectionDetails)
+        CHECK.assertEqual(result.num_green_tokens(), output["num_green_tokens"], label)
+        CHECK.assertTrue(
+            math.isclose(result.green_fraction(), output["green_fraction"], rel_tol=1e-12), label
+        )
+    elif "apply_mask" in output:
         expected = synthid_expected(options, output)
     else:
         expected = output.get("combined", output)
@@ -97,21 +117,27 @@ def compare(detector, case, label):
 
 def check_backend():
     counts = Counter()
+    checked = set()
     for path in sorted(FIXTURES.glob("*/*/*.json")):
         fixture = json.loads(path.read_text())
         if fixture["algorithm"] == "philox":
             continue  # Internal PRF vectors have no detector output.
+        pair = fixture["engine"], fixture["algorithm"]
+        if pair not in checked:
+            check_release_range(fixture)
+            checked.add(pair)
         for case in fixture["references"]:
             profile = profile_for(fixture, case["in"])
             CHECK.assertIsInstance(cm.resolve(profile), cm.SchemeId)
-            detector = cm.WatermarkDetector.from_owned_profile(profile)
+            detector = cm.WatermarkDetector.from_profile(profile)
             compare(detector, case, f"{path} {case['name']}")
             counts[fixture["engine"], fixture["algorithm"]] += 1
     CHECK.assertEqual(
         dict(counts),
         {
-            ("vllm", "gumbel"): 54,
-            ("vllm", "dual_key_gumbel"): 360,
+            ("vllm", "gumbel"): 63,
+            ("vllm", "dual_key_gumbel"): 420,
+            ("transformers", "red_green"): 26,
             ("sglang", "gumbel"): 64,
             ("sglang", "dual_key_gumbel"): 80,
             ("sglang", "synthid"): 11,
@@ -119,8 +145,62 @@ def check_backend():
             ("tensorrt_llm", "gumbel_dual_key"): 32,
         },
     )
+    qwen_count = check_qwen_tokens()
     check_boundaries()
-    print(f"{cm.__name__}: {sum(counts.values())} reference cases and boundary checks passed")
+    check_parsing()
+    print(f"{cm.__name__}: {sum(counts.values()) + qwen_count} reference cases and boundary checks passed")
+
+
+def check_qwen_tokens():
+    path = FIXTURES.parent / "text/transformers/5.27.1/red_green_qwen3_0_6b_generated.json"
+    fixture = json.loads(path.read_text())
+    CHECK.assertEqual(len(fixture["references"]), 6)
+    for case in fixture["references"]:
+        tokens = fixture["samples"][case["sample"]]["token_ids"]
+        options = dict(case["in"], token_ids=tokens)
+        detector = cm.WatermarkDetector.from_profile(profile_for(fixture, options))
+        compare(detector, {**case, "in": options}, case["name"])
+    return len(fixture["references"])
+
+
+def check_parsing():
+    for cls in (cm.VllmRelease, cm.SglangRelease, cm.TensorRtLlmRelease, cm.TransformersRelease):
+        for value, error in (
+            ("1.2", cm.InvalidFormatError),
+            ("1.x.0", cm.InvalidNumberError),
+            ("1.0.0rc", cm.InvalidReleaseCandidateError),
+        ):
+            with CHECK.assertRaises(error):
+                cls.parse(value)
+        CHECK.assertIsNone(cls.parse("1.2.42").version.rc)
+        version = cls.parse("1.2.42rc3").version
+        CHECK.assertEqual((version.major, version.minor, version.patch, version.rc), (1, 2, 42, 3))
+
+
+def check_release_range(fixture):
+    # Reuse a valid configuration, changing only the version. None of these
+    # releases has a verified commit, including the compatible patches.
+    engine = fixture["engine"]
+    if engine == "sglang" and fixture["algorithm"] == "synthid":
+        accepted, rejected = ["1.0.2"], ["1.0.1rc1", "1.1.0"]
+    else:
+        accepted, rejected = {
+            "vllm": (["0.36.42"], ["0.29.99", "0.37.0rc1", "0.37.0"]),
+            "sglang": (["0.5.24", "1.0.2"], ["0.5.21", "0.6.0", "1.1.0rc1", "1.1.0"]),
+            "transformers": (["5.27.42"], ["5.22.9", "5.28.0rc1", "5.28.0"]),
+            "tensorrt_llm": ([], ["1.4.0rc6", "1.4.0rc8", "1.4.0"]),
+        }[engine]
+    options = fixture["references"][0]["in"]
+    for version in accepted + rejected:
+        profile = profile_for(dict(fixture, version=version, commit=None), options)
+        if version in accepted:
+            CHECK.assertIsInstance(cm.resolve(profile), cm.SchemeId)
+            cm.WatermarkDetector.from_profile(profile).detect(options["token_ids"])
+        else:
+            with CHECK.assertRaises(cm.UnsupportedProfileError):
+                cm.resolve(profile)
+            with CHECK.assertRaises(cm.BuildError):
+                cm.WatermarkDetector.from_profile(profile)
 
 
 def dual_detector(threshold=0.01, **overrides):
@@ -133,8 +213,8 @@ def dual_detector(threshold=0.01, **overrides):
         mixing_probability=0.5,
     )
     algorithm = cm.SglangAlgorithm.dual_key_gumbel(**(args | overrides))
-    profile = cm.SglangProfile(cm.SglangRelease.V1_0_1, algorithm, threshold)
-    return cm.WatermarkDetector.from_owned_profile(cm.Profile.from_sglang(profile))
+    profile = cm.SglangProfile(cm.SglangRelease.parse("1.0.1"), algorithm, threshold)
+    return cm.WatermarkDetector.from_profile(cm.Profile.from_sglang(profile))
 
 
 def check_boundaries():
@@ -142,8 +222,7 @@ def check_boundaries():
         {"context_window": 0}, {"context_window": 65}, {"max_contexts": 4097},
         {"threshold": math.nan}, {"mixing_probability": 1.0}, {"mixing_probability": 0.0},
     ):
-        # Alef 1.3.1 maps constructor errors to RuntimeError (xberg-io/alef#1291).
-        with CHECK.assertRaises(RuntimeError):
+        with CHECK.assertRaises(cm.BuildConfigError):
             dual_detector(**kwargs)
     for field in ("context_window", "max_contexts"):
         with CHECK.assertRaises(OverflowError):
@@ -172,11 +251,14 @@ def check_boundaries():
     algorithm = cm.VllmAlgorithm.gumbel(cm.VllmPrf.PHILOX, 42, 2, True)
     with CHECK.assertRaises(TypeError):
         cm.VllmProfile("unknown", algorithm, 0.01)
-    profile = cm.VllmProfile(cm.VllmRelease.V0_35_0, algorithm, 0.01)
+    profile = cm.VllmProfile(cm.VllmRelease.parse("0.35.0"), algorithm, 0.01)
     with CHECK.assertRaises(TypeError):
         cm.Profile.from_sglang(profile)
-    detector = cm.WatermarkDetector.from_owned_profile(cm.Profile.from_vllm(profile))
+    detector = cm.WatermarkDetector.from_profile(cm.Profile.from_vllm(profile))
     result = detector.detect((7, 11))
+    CHECK.assertIsNone(result.details)
+    CHECK.assertIsNone(result.num_green_tokens())
+    CHECK.assertIsNone(result.green_fraction())
     prompted = detector.detect_with_prompt([7, 11], [8])
     for field in ("num_scored_tokens", "score", "p_value", "is_watermarked"):
         CHECK.assertEqual(getattr(result, field), getattr(prompted, field))

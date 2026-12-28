@@ -2,7 +2,7 @@
 name = "crustmark"
 version = "0.2.0"
 edition = "2024"
-description = "Detect Gumbel and SynthID watermarks in token IDs or text from vLLM, SGLang and TensorRT-LLM."
+description = "Detect Gumbel, SynthID and Red-Green watermarks in token IDs or text from vLLM, SGLang, TensorRT-LLM and Transformers."
 repository = "https://github.com/sebfelix/crustmark"
 readme = "README.md"
 license = "MPL-2.0"
@@ -14,16 +14,14 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(alef)'] }
 default = ["hub"]
 text = ["dep:tokenizers"]
 hub = ["text", "tokenizers/http"]
-# Temporary Serde support for generated wrappers (xberg-io/alef#1289).
-bindings = ["dep:serde"]
 
 [dependencies]
-serde = { version = "1", features = ["derive"], optional = true }
 strum = { version = "0.28", features = ["derive"] }
 tokenizers = { version = "1.0.0", optional = true }
 thiserror = "2"
 sha2 = "0.11"
 spec_math = "0.1.6"
+rand_mt = "5"
 
 [dev-dependencies]
 serde_json = "1.0.157"

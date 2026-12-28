@@ -1,6 +1,6 @@
 [workspace]
 languages = ["python"]
-alef_version = "1.3.1"
+alef_version = "1.4.0"
 # Alef matches unit variants such as DuplicateSynthIdKeys with an empty struct pattern.
 extra_clippy_allows = ["unneeded_struct_pattern"]
 
@@ -9,8 +9,11 @@ name = "crustmark"
 sources = [
     "../src/lib.rs",
     "../src/config.rs",
+    "../src/statistics.rs",
     "../src/detector.rs",
     "../src/profiles/mod.rs",
+    "../src/profiles/version.rs",
+    "../src/profiles/transformers.rs",
     "../src/profiles/vllm.rs",
     "../src/profiles/sglang.rs",
     "../src/profiles/tensorrt_llm.rs",
@@ -19,18 +22,26 @@ version_from = "../Cargo.toml"
 
 [crates.scaffold]
 license = "MPL-2.0"
-description = "Token watermark detection for vLLM, SGLang and TensorRT-LLM."
+description = "Token watermark detection for vLLM, SGLang, TensorRT-LLM and Transformers."
 repository = "https://github.com/sebfelix/crustmark"
 
 [crates.exclude]
 types = ["TextDetector", "TextBuildError", "TokenizerSpec"]
-# Use the owned constructor until xberg-io/alef#1290 is resolved.
-methods = ["WatermarkDetector.from_profile"]
+# The static Rust constructor shadows the Python rc property. The Python
+# Version constructor already accepts rc. Use release.parse() for text input.
+# Alef 1.4 emits FromStr calls without importing the trait in the wrapper.
+methods = [
+    "Version.rc",
+    "Version.from_str",
+    "SglangRelease.from_str",
+    "TensorRtLlmRelease.from_str",
+    "TransformersRelease.from_str",
+    "VllmRelease.from_str",
+]
 
 [crates.python]
 pip_name = "crustmark"
 module_name = "_crustmark"
-features = ["bindings"]
 send_sync_types = ["WatermarkDetector"]
 release_gil = true
 
@@ -38,7 +49,6 @@ release_gil = true
 [[crates.python.target_dep_overrides]]
 cfg = "all()"
 default_features = false
-features = ["bindings"]
 
 [crates.python.stubs]
 output = "packages/python/crustmark"

@@ -4,6 +4,20 @@ Build and install a local wheel using the [workspace instructions](../../README.
 Pass completion token IDs in generation order. Match the engine release,
 algorithm, keys and context settings used for generation.
 
+Use `parse()` with the exact upstream version. A compatible patch may
+have no recorded commit, as in this hypothetical example.
+
+```python
+import crustmark as cm
+
+release = cm.VllmRelease.parse("0.36.42")
+assert release.version.patch == 42
+assert release.commit() is None
+```
+
+Use `cm.resolve(profile)` to check compatibility.
+The detector checks compatibility and numeric settings during construction.
+
 ## vLLM
 
 ```python
@@ -12,8 +26,8 @@ import crustmark as cm
 algorithm = cm.VllmAlgorithm.gumbel(
     prf=cm.VllmPrf.PHILOX, key=42, context_width=2, deduplicate_contexts=True
 )
-profile = cm.VllmProfile(cm.VllmRelease.V0_35_0, algorithm, threshold=0.01)
-detector = cm.WatermarkDetector.from_owned_profile(cm.Profile.from_vllm(profile))
+profile = cm.VllmProfile(cm.VllmRelease.parse("0.35.0"), algorithm, threshold=0.01)
+detector = cm.WatermarkDetector.from_profile(cm.Profile.from_vllm(profile))
 assert detector.detect([7, 11, 13, 7, 11, 17]).num_scored_tokens == 5
 ```
 
@@ -34,8 +48,8 @@ algorithm = cm.SglangAlgorithm.dual_key_gumbel(
     context_window=2,
     max_contexts=4096,
 )
-profile = cm.SglangProfile(cm.SglangRelease.V1_0_1, algorithm, threshold=0.01)
-detector = cm.WatermarkDetector.from_owned_profile(cm.Profile.from_sglang(profile))
+profile = cm.SglangProfile(cm.SglangRelease.parse("1.0.1"), algorithm, threshold=0.01)
+detector = cm.WatermarkDetector.from_profile(cm.Profile.from_sglang(profile))
 result = detector.detect_with_prompt([7, 11, 13, 7, 11, 17], prompt_token_ids=[8])
 assert result.num_scored_tokens == 5
 assert abs(result.p_value - 0.012278659659362416) < 1e-12
@@ -47,7 +61,37 @@ Gumbel use `cm.SglangAlgorithm.gumbel` with `key`. SynthID uses
 `cm.SglangAlgorithm.synth_id` with signed 64-bit layer keys, `ngram_len`,
 `context_history_size` and `skip_first_ngram_calls`. It ignores prompt IDs.
 
-## TensorRT-LLM
+## Transformers Red-Green
+
+Use the CPU permutation and the seeding scheme used for generation.
+Convert a Transformers z-score threshold to a p-value before building the profile.
+
+```python
+import crustmark as cm
+
+algorithm = cm.TransformersAlgorithm.red_green(
+    prf=cm.TransformersPrf.TORCH_CPU_MT19937,
+    seeding_scheme=cm.TransformersSeedingScheme.LEFT_HASH,
+    hashing_key=15485863,
+    vocab_size=128,
+    greenlist_ratio=0.25,
+    context_width=1,
+    ignore_repeated_ngrams=False,
+    bos_token_id=1,
+)
+profile = cm.TransformersProfile(
+    cm.TransformersRelease.parse("5.27.1"), algorithm, cm.p_value_from_z_score(3.0)
+)
+detector = cm.WatermarkDetector.from_profile(cm.Profile.from_transformers(profile))
+result = detector.detect([7, 11, 13, 7, 11, 17, 0, 127])
+assert result.num_scored_tokens == 7
+assert result.num_green_tokens() == 2
+assert result.green_fraction() == 2 / 7
+```
+
+## TensorRT-LLM (WIP)
+
+Only the exact release candidate `1.4.0rc7` is supported.
 
 ```python
 import crustmark as cm
@@ -59,8 +103,8 @@ algorithm = cm.TensorRtLlmAlgorithm.gumbel(
     deduplicate_contexts=cm.TensorRtLlmDeduplication.SINGLE_TURN,
     deduplicate_contexts_max_history=8192,
 )
-profile = cm.TensorRtLlmProfile(cm.TensorRtLlmRelease.V1_4_0_RC7, algorithm, threshold=0.01)
-detector = cm.WatermarkDetector.from_owned_profile(cm.Profile.from_tensor_rt_llm(profile))
+profile = cm.TensorRtLlmProfile(cm.TensorRtLlmRelease.parse("1.4.0rc7"), algorithm, threshold=0.01)
+detector = cm.WatermarkDetector.from_profile(cm.Profile.from_tensor_rt_llm(profile))
 tokens = [7, 11, 13, 7, 11, 17]
 assert detector.detect(tokens).num_scored_tokens == 3
 assert detector.detect_with_prompt(tokens, []).num_scored_tokens == 5
@@ -74,11 +118,13 @@ detection uses `gumbel_dual_key` with the same arguments.
 
 Reuse a detector across completions. Each call returns a read-only
 `Detection` with `score`, `p_value`, `num_scored_tokens` and `is_watermarked`.
-The decision is true when the p-value is at or below the threshold.
+vLLM and SGLang accept a p-value equal to the threshold. TensorRT-LLM and
+Transformers require a strictly smaller p-value.
 
-Invalid detector settings currently raise `RuntimeError` during construction
-([Alef #1291](https://github.com/xberg-io/alef/issues/1291)).
+- Invalid version syntax raises `cm.VersionParseError`.
+- Unsupported combinations raise `cm.UnsupportedProfileError` during resolution.
+- Invalid detector settings raise `cm.BuildConfigError` during construction.
+
 Gumbel keys must fit in unsigned 64-bit integers and token IDs in unsigned
 32-bit integers. Out-of-range integers raise `OverflowError`. PyO3 accepts
-Python booleans as integers. Algorithm representations redact keys, but
-explicit serialization with `to_json()` includes them.
+Python booleans as integers. Algorithm representations show only the variant name.

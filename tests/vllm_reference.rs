@@ -51,12 +51,14 @@ const VLLM_FIXTURES: &[ExpectedFixture] = &[
     ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_33_0),
     ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_34_0),
     ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_35_0),
+    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_36_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_30_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_31_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_32_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_33_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_34_0),
     ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_35_0),
+    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_36_0),
 ];
 
 fn assert_eq_rel(case: &str, field: &str, left: f64, right: f64, rel_tolerance: f64) {
@@ -132,7 +134,12 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         .parse::<VllmRelease>()
         .unwrap();
     assert_eq!(release, expected.release, "{}", path.display());
-    assert_eq!(json["commit"], release.commit(), "{}", path.display());
+    assert_eq!(
+        json["commit"],
+        release.commit().unwrap(),
+        "{}",
+        path.display()
+    );
     let algorithm = json["algorithm"].as_str().unwrap();
     assert_eq!(algorithm, expected.algorithm, "{}", path.display());
 
@@ -203,6 +210,8 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         assert_eq!(prompted.score, res.score, "{case}");
         assert_eq!(prompted.p_value, res.p_value, "{case}");
         assert_eq!(prompted.is_watermarked, res.is_watermarked, "{case}");
+        assert!(res.details.is_none(), "{case}");
+        assert!(prompted.details.is_none(), "{case}");
 
         let output = r["out"].as_object().unwrap();
         assert_eq!(

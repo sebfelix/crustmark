@@ -2,11 +2,21 @@
 
 Choose the profile for the engine and release that generated the tokens.
 Releases share a scheme ID when their algorithm and PRF semantics match.
-The tables list the inner variants of `SchemeId::Vllm`, `SchemeId::Sglang` and `SchemeId::TensorRtLlm`.
+The tables list the inner variants of each provider’s `SchemeId`.
+
+**Compatible** means that `resolve(&profile)` can select a scheme for the given
+release, algorithm and PRF. The [supported ranges](../README.md) include
+stable patches up to the exclusive upper bound. For example, SGLang `1.0.0`
+supports both Gumbel algorithms. SynthID starts at `1.0.1`. A later patch
+in the same minor series inherits support unless an explicit exception applies.
+The gap between SGLang `0.5.x` and `1.0.x` remains unsupported.
 
 **Verified** means that Crustmark matches reference cases evaluated with the linked
 upstream commit. Token counts and decisions must match exactly. Scores and p-values
 use a relative tolerance of `1e-12` unless specified below.
+Use `profile.commit()` to retrieve the recorded commit. A patch with no recorded
+commit returns `None` and retains its exact version. It never inherits another
+patch's commit.
 
 ## vLLM
 
@@ -16,7 +26,7 @@ recorded token count, score, p-value and decision. Both algorithms ignore prompt
 For `dual_key_gumbel` with `alpha` outside the set {0, 0.5, 1}, vLLM uses PyTorch’s `gammaincc` and Crustmark uses `spec_math::cephes64::igamc`. On the recorded inputs the largest relative p-value difference was about `1.08e-9`. The test allows `2e-9` for these p-values only. A deployment threshold extremely close to a p-value may lead to different decisions.
 
 This matrix covers stable vLLM releases.
-For each algorithm, all six releases agree on the recorded inputs and share a scheme ID. Supply `alpha` explicitly for dual-key Gumbel. The vLLM detector default was `0.2` in 0.30.0 and 0.31.0 and changed to `0.1` in 0.32.0.
+For each algorithm, all seven releases agree on the recorded inputs and share a scheme ID. Supply `alpha` explicitly for dual-key Gumbel. The vLLM detector default was `0.2` in 0.30.0 and 0.31.0 and changed to `0.1` in 0.32.0.
 
 | Release | Algorithm | PRF | Scheme ID | vLLM commit | Reference fixture | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -26,12 +36,14 @@ For each algorithm, all six releases agree on the recorded inputs and share a sc
 | 0.33.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`4ba787e`](https://github.com/vllm-project/vllm/commit/4ba787ec9959e566d3b587a796dff07673324da5) | [9 cases](../tests/fixtures/tokens/vllm/0.33.0/gumbel.json) | Verified |
 | 0.34.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`62d4bc3`](https://github.com/vllm-project/vllm/commit/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca) | [9 cases](../tests/fixtures/tokens/vllm/0.34.0/gumbel.json) | Verified |
 | 0.35.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`4cc0dd4`](https://github.com/vllm-project/vllm/commit/4cc0dd4cb95e7cbe783e2532778520cfda95b914) | [9 cases](../tests/fixtures/tokens/vllm/0.35.0/gumbel.json) | Verified |
+| 0.36.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`770a0d5`](https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94) | [9 cases](../tests/fixtures/tokens/vllm/0.36.0/gumbel.json) | Verified |
 | 0.30.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`ced6857`](https://github.com/vllm-project/vllm/commit/ced6857afa0ea7b2e3f0846a62e1394e90f15607) | [60 cases](../tests/fixtures/tokens/vllm/0.30.0/dual_key_gumbel.json) | Verified |
 | 0.31.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`db9527a`](https://github.com/vllm-project/vllm/commit/db9527a46873454610df6dbedf79a36d6bf1a7f6) | [60 cases](../tests/fixtures/tokens/vllm/0.31.0/dual_key_gumbel.json) | Verified |
 | 0.32.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`5df63a7`](https://github.com/vllm-project/vllm/commit/5df63a7203cdb9328d824a27b682e77c7b9928be) | [60 cases](../tests/fixtures/tokens/vllm/0.32.0/dual_key_gumbel.json) | Verified |
 | 0.33.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4ba787e`](https://github.com/vllm-project/vllm/commit/4ba787ec9959e566d3b587a796dff07673324da5) | [60 cases](../tests/fixtures/tokens/vllm/0.33.0/dual_key_gumbel.json) | Verified |
 | 0.34.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`62d4bc3`](https://github.com/vllm-project/vllm/commit/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca) | [60 cases](../tests/fixtures/tokens/vllm/0.34.0/dual_key_gumbel.json) | Verified |
 | 0.35.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4cc0dd4`](https://github.com/vllm-project/vllm/commit/4cc0dd4cb95e7cbe783e2532778520cfda95b914) | [60 cases](../tests/fixtures/tokens/vllm/0.35.0/dual_key_gumbel.json) | Verified |
+| 0.36.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`770a0d5`](https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94) | [60 cases](../tests/fixtures/tokens/vllm/0.36.0/dual_key_gumbel.json) | Verified |
 
 ## SGLang
 
@@ -114,6 +126,9 @@ fixtures include positive and wrong-key controls at probabilities 0.1, 0.5 and 0
 
 ## TensorRT-LLM
 
+**Work in progress.** Only `1.4.0rc7` is enabled. Other candidates and the stable
+`1.4.0` release require separate verification before they can be enabled.
+
 The [integration tests](../tests/tensorrt_llm_reference.rs) compare token counts,
 scores, p-values and decisions with NVIDIA's [CPU detector](https://github.com/NVIDIA/TensorRT-LLM/blob/d420e3d96405f6ed673a17a50030a7f0f5aca593/tensorrt_llm/watermark/detector.py).
 Verification covers synthetic token controls and [Qwen3-0.6B completions](../tests/fixtures/text/tensorrt_llm/README.md)
@@ -141,3 +156,63 @@ also tests the sum of both scores at shape `2n`. The corrected p-value is
 score if its p-value is smaller or tied, otherwise the mean of both scores.
 The generation parameter `alpha` is unnecessary. The decision uses a strict
 threshold comparison. With no scored tokens the score is zero and the p-value is one.
+
+## Transformers
+
+Crustmark implements the Red-Green detector for **PyTorch CPU** permutations
+(`TransformersPrf::TorchCpuMt19937`). The reference environment used PyTorch
+2.13.0+cpu. CUDA uses a different permutation. Transformers SynthID and
+Bayesian detection are outside this compatibility matrix.
+
+| Seeding scheme | Scheme ID under `SchemeId::Transformers` | Window for a target at width 3 | Seed input |
+| --- | --- | --- | --- |
+| `lefthash` | `TransformersSchemeId::RedGreenLeftHashTorchCpuV1` | `[a, b, c, target]` | `c` |
+| `selfhash` | `TransformersSchemeId::RedGreenSelfHashTorchCpuV1` | `[a, b, target]` | `[a, b, target]` |
+
+Both schemes produced identical results across the eight releases below for
+their respective [token cases](../tests/fixtures/tokens/transformers/5.27.1/red_green.json)
+and [Qwen completions](../tests/fixtures/text/transformers/5.27.1/red_green_qwen3_0_6b_generated.json).
+The [Rust tests](../tests/transformers_reference.rs) use the shared 5.27.1
+fixtures. The [Python generator](../tests/reference_generators/transformers/README.md)
+replays all 32 detection cases and six seed and greenlist vectors against each release.
+
+| Release | Transformers commit | LeftHash | SelfHash |
+| --- | --- | --- | --- |
+| 5.23.0 | [`52b080b`](https://github.com/huggingface/transformers/commit/52b080b6416a7897e2af90febeb4dfad22b84d19) | Verified | Verified |
+| 5.24.0 | [`eeee110`](https://github.com/huggingface/transformers/commit/eeee11099135592f1d03c2871fbd3d8132e5a4d7) | Verified | Verified |
+| 5.24.1 | [`e68083b`](https://github.com/huggingface/transformers/commit/e68083bdf4035ba6d75976a3b7ce15c98a61f278) | Verified | Verified |
+| 5.25.0 | [`100a003`](https://github.com/huggingface/transformers/commit/100a003cfc8854ef2d743c259304ae05d4b97b1e) | Verified | Verified |
+| 5.25.1 | [`377606c`](https://github.com/huggingface/transformers/commit/377606c5730cb01c00c9e45b2a64849c94caac4e) | Verified | Verified |
+| 5.26.0 | [`29794f6`](https://github.com/huggingface/transformers/commit/29794f6f32e02c53c7ef47e0435fe51e5dd569cb) | Verified | Verified |
+| 5.27.0 | [`dbe0f75`](https://github.com/huggingface/transformers/commit/dbe0f7546e32e2dc3fdc19123b303289908d2e90) | Verified | Verified |
+| 5.27.1 | [`7c10499`](https://github.com/huggingface/transformers/commit/7c10499824af65dad91c0f7e0122ab6282d5994c) | Verified | Verified |
+
+### Inputs and scoring
+
+- Use the model's vocabulary size. The CPU shuffle supports
+  `0 < vocab_size < u32::MAX / 20`. The greenlist contains the first
+  `floor(vocab_size * greenlist_ratio)` entries of the seeded permutation.
+  The z-score uses the original ratio, even when the size rounds down.
+- Pass the completion alone. Both schemes ignore separately supplied prompts.
+  Crustmark removes one matching initial BOS token. For encoder-decoder
+  models, configure the decoder start ID. With `bos_token_id: None`,
+  Crustmark keeps all tokens. The upstream references use an explicit BOS ID.
+- Both schemes require more than `context_width` tokens after BOS removal.
+  For shorter inputs, including exactly one full SelfHash window, upstream
+  rejects the input. Crustmark returns zero scored tokens, score 0, p-value 1
+  and `green_fraction: None`.
+- With `ignore_repeated_ngrams` enabled, only the first occurrence of each
+  complete window counts. Two targets following the same context can both
+  contribute. With the option disabled, every occurrence counts.
+
+For `n` scored tokens, `g` green hits and greenlist ratio `r`, the reported
+score is `z = (g - n*r) / sqrt(n*r*(1-r))`. The p-value is the standard normal
+upper tail. `DetectionDetails::RedGreen` reports `g` and the fraction `g/n`.
+Counts and decisions match exactly on the fixtures. Green fractions, z-scores
+and p-values use a relative tolerance of `1e-12`.
+
+Transformers tests `z > z_threshold`. Crustmark tests `p_value < threshold`.
+Use `p_value_from_z_score(3.0)` to reproduce the upstream default. Rounding
+that cutoff to `0.00135` would change the decision at exactly `z = 3`.
+Extreme z-thresholds can round to 0 or 1, which fall outside the accepted
+open probability interval.

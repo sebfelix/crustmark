@@ -1,8 +1,8 @@
 # Crustmark bindings
 
 The [Python package](packages/python/README.md) scores token IDs for vLLM,
-SGLang and TensorRT-LLM. The Rust core builds with its default features disabled. Detection
-requires no model weights, Python tokenizer or network access.
+SGLang, TensorRT-LLM (WIP) and Transformers (CPU). Detection requires no
+model weights, Python tokenizer or network access.
 
 ## Build and test a wheel
 
@@ -20,7 +20,8 @@ python tests/python/check.py
 ```
 
 The [test script](tests/python/check.py) runs against the installed package.
-It checks all 623 upstream reference cases, integer limits, profile validation,
+It checks 718 token cases and six Qwen completions using recorded token IDs.
+It also tests release compatibility, integer limits, profile validation,
 optional prompts and concurrent calls on a shared detector.
 
 ## Where to make changes
@@ -32,16 +33,23 @@ optional prompts and concurrent calls on a shared detector.
 | [crates/crustmark-py](crates/crustmark-py/src/lib.rs) | Generated PyO3 wrapper |
 | [packages/python/crustmark](packages/python/crustmark/__init__.py) | Generated Python API and type declarations |
 
-The separate Cargo workspace depends directly on the root crate with only
-the `bindings` feature enabled. This feature provides Serde derives and an
-owned constructor while [Alef #1289](https://github.com/xberg-io/alef/issues/1289)
-and [Alef #1290](https://github.com/xberg-io/alef/issues/1290) are pending.
+The bindings workspace builds the root crate with default features disabled.
+Alef delegates `WatermarkDetector.from_profile` directly to the Rust constructor.
 PyO3 converts token sequences into owned Rust vectors and releases the GIL
 during scoring.
 
+Use the release types' `parse()` methods in Python. The generator excludes the
+Rust `FromStr` trait methods and the static `Version.rc` constructor so that
+`version.rc` remains a readable property. The Python `Version` constructor
+accepts an optional `rc` argument. Two methods on `Detection` expose Red-Green
+statistics because the generated enum wrapper has no field accessors.
+Alef also generates a constructor for `DetectionDetails::RedGreen`. The enum
+remains `#[non_exhaustive]`, but the variant must be constructible from the
+separate PyO3 crate. Adding fields to this variant would break Rust callers.
+
 ## Regenerate after changing the Rust API
 
-Install [Alef 1.3.1](https://github.com/xberg-io/alef/releases/tag/v1.3.1)
+Install [Alef 1.4.0](https://github.com/xberg-io/alef/releases/tag/v1.4.0)
 on PATH. Run the entire sequence from `bindings/` to keep scaffolding inside
 this Cargo workspace. Include Alef metadata and the workspace lockfile in reviews.
 

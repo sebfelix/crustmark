@@ -17,6 +17,33 @@
 //!   `TextBuildError` and `TextDetector::from_spec` for loading a pinned
 //!   tokenizer from the Hugging Face Hub or its local cache.
 //!
+//! # Release compatibility
+//!
+//! Parse the exact upstream version, including its patch number. Parsing checks
+//! syntax. [`resolve`] checks the release, algorithm and PRF together. Stable
+//! patches in a supported range can resolve without a recorded [`Profile::commit`].
+//! Release candidates require explicit support.
+//!
+//! ```
+//! use crustmark::{Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, resolve};
+//!
+//! // A hypothetical patch in a supported minor series.
+//! let release = VllmRelease::parse("0.36.42")?;
+//! let profile = Profile::Vllm(VllmProfile {
+//!     release,
+//!     algorithm: VllmAlgorithm::Gumbel {
+//!         prf: VllmPrf::Philox,
+//!         key: 42,
+//!         context_width: 2,
+//!         deduplicate_contexts: true,
+//!     },
+//!     threshold: 0.01,
+//! });
+//! assert!(resolve(&profile).is_ok());
+//! assert_eq!(profile.commit(), None);
+//! # Ok::<(), crustmark::VersionParseError>(())
+//! ```
+//!
 //! # vLLM dual-key Gumbel-max
 //!
 //! Supply the configured master key and the weight of key B. Crustmark
@@ -139,7 +166,9 @@
 //! assert!(!result.is_watermarked);
 //! ```
 //!
-//! # TensorRT-LLM dual-key Gumbel
+//! # TensorRT-LLM dual-key Gumbel (WIP)
+//!
+//! Only the exact release candidate `1.4.0rc7` is enabled.
 //!
 //! The detector derives the secondary key. Use [`TensorRtLlmAlgorithm::Gumbel`]
 //! with the same fields for single-key detection.
@@ -151,7 +180,7 @@
 //! };
 //!
 //! let profile = Profile::TensorRtLlm(TensorRtLlmProfile {
-//!     release: TensorRtLlmRelease::V1_4_0Rc7,
+//!     release: TensorRtLlmRelease::V1_4_0_RC7,
 //!     algorithm: TensorRtLlmAlgorithm::GumbelDualKey {
 //!         prf: TensorRtLlmPrf::Philox,
 //!         key: 42,
@@ -168,6 +197,13 @@
 //! assert!((result.p_value - 0.5738796435271054).abs() < 1e-12);
 //! assert_eq!(detector.detect_with_prompt(&ids, &[]).num_scored_tokens, 5);
 //! ```
+
+//! # Transformers Red-Green
+//!
+//! See [`TransformersProfile`] for a working example with PyTorch CPU
+//! permutations. Both LeftHash and SelfHash report the z-score in
+//! [`Detection::score`] and green token statistics in [`Detection::details`].
+//! Use [`p_value_from_z_score`] to convert the upstream threshold.
 
 #![warn(missing_docs)]
 
@@ -192,9 +228,12 @@ pub use text::{TextBuildError, TokenizerSpec};
 pub use profiles::{
     Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
     SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
-    TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, VllmAlgorithm, VllmPrf,
-    VllmProfile, VllmRelease, VllmSchemeId, resolve,
+    TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm,
+    TransformersPrf, TransformersProfile, TransformersRelease, TransformersSchemeId,
+    TransformersSeedingScheme, Version, VersionParseError, VllmAlgorithm, VllmPrf, VllmProfile,
+    VllmRelease, VllmSchemeId, resolve,
 };
 
 pub use config::{ConfigError, ConfigParameter};
-pub use detector::{BuildError, Detection, WatermarkDetector};
+pub use detector::{BuildError, Detection, DetectionDetails, WatermarkDetector};
+pub use statistics::p_value_from_z_score;

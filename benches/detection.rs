@@ -4,7 +4,9 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use crustmark::{
     Profile, SglangAlgorithm, SglangPrf, SglangProfile, TensorRtLlmAlgorithm,
     TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile, TensorRtLlmRelease,
-    VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
+    TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
+    TransformersSeedingScheme, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector,
+    p_value_from_z_score,
 };
 
 const QWEN_FIXTURE: &str =
@@ -41,9 +43,26 @@ fn sglang_profile(algorithm: SglangAlgorithm) -> Profile {
 
 fn tensorrt_llm_profile(algorithm: TensorRtLlmAlgorithm) -> Profile {
     Profile::TensorRtLlm(TensorRtLlmProfile {
-        release: TensorRtLlmRelease::V1_4_0Rc7,
+        release: TensorRtLlmRelease::V1_4_0_RC7,
         algorithm,
         threshold: 0.01,
+    })
+}
+
+fn transformers_profile(seeding_scheme: TransformersSeedingScheme) -> Profile {
+    Profile::Transformers(TransformersProfile {
+        release: TransformersRelease::V5_27_1,
+        algorithm: TransformersAlgorithm::RedGreen {
+            prf: TransformersPrf::TorchCpuMt19937,
+            seeding_scheme,
+            hashing_key: 15_485_863,
+            vocab_size: 151_936,
+            greenlist_ratio: 0.25,
+            context_width: 4,
+            ignore_repeated_ngrams: true,
+            bos_token_id: Some(151_643),
+        },
+        threshold: p_value_from_z_score(3.0),
     })
 }
 
@@ -116,6 +135,14 @@ fn bench_detection(c: &mut Criterion) {
                 deduplicate_contexts: TensorRtLlmDeduplication::SingleTurn,
                 deduplicate_contexts_max_history: Some(8192),
             }),
+        ),
+        (
+            "transformers_lefthash",
+            transformers_profile(TransformersSeedingScheme::LeftHash),
+        ),
+        (
+            "transformers_selfhash",
+            transformers_profile(TransformersSeedingScheme::SelfHash),
         ),
     ];
     let mut group = c.benchmark_group("detection");
