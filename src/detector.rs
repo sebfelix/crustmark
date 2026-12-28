@@ -3,17 +3,13 @@ mod transformers;
 mod vllm;
 
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
-use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
-use crate::context::{SglangGumbelContextPolicy, VllmContextPolicy};
-use crate::key_derivation::{
-    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
-};
+use crate::context::SglangGumbelContextPolicy;
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::{binomial_survival, gamma_survival_integer_shape};
 use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
 use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError};
-use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
+use crate::{SglangAlgorithm, SglangProfile};
 use tensorrt_llm::TensorRtLlmDetector;
 use transformers::TransformersDetector;
 use vllm::VllmDetector;
@@ -137,14 +133,6 @@ impl DetectorKind {
             // TensorRT-LLM algorithms
             Self::TensorRtLlm(detector) => detector.context.validate()?,
 
-            // vLLM algorithms
-            Self::Vllm(VllmDetector::Gumbel { context, .. }) => {
-                context.validate()?;
-            }
-            Self::Vllm(VllmDetector::DualKeyGumbel { alpha, context, .. }) => {
-                context.validate()?;
-                ConfigParameter::Alpha.validate_probability(*alpha)?;
-            }
             // SGLang algorithms
             Self::Sglang(SglangDetectorKind::Gumbel { context, .. }) => {
                 context.validate()?;
@@ -160,8 +148,8 @@ impl DetectorKind {
             }
             Self::Sglang(SglangDetectorKind::SynthId { context, .. }) => context.validate()?,
 
-            // Transformers validates its settings before narrowing the vocabulary size.
-            Self::Transformers(_) => {}
+            // vLLM and Transformers validate their settings during construction.
+            Self::Transformers(_) | Self::Vllm(_) => {}
         }
         Ok(())
     }
@@ -230,7 +218,11 @@ impl WatermarkDetector {
             )
             .map_err(BuildError::Config),
 
-            Profile::Vllm(profile) => Self::from_vllm_profile(profile),
+            Profile::Vllm(profile) => Self::new(
+                DetectorKind::Vllm(VllmDetector::from_profile(profile)?),
+                profile.threshold,
+            )
+            .map_err(BuildError::Config),
 
             Profile::Sglang(profile) => Self::from_sglang_profile(profile),
 
@@ -240,48 +232,6 @@ impl WatermarkDetector {
             )
             .map_err(BuildError::Config),
         }
-    }
-
-    fn from_vllm_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
-        let algorithm = match (profile.resolve()?, &profile.algorithm) {
-            (
-                GumbelPhiloxV1,
-                VllmAlgorithm::Gumbel {
-                    key,
-                    context_width,
-                    deduplicate_contexts,
-                    ..
-                },
-            ) => VllmDetector::Gumbel {
-                key: *key,
-                context: VllmContextPolicy {
-                    context_width: *context_width,
-                    deduplicate_contexts: *deduplicate_contexts,
-                },
-            },
-            (
-                DualKeyGumbelPhiloxV1,
-                VllmAlgorithm::DualKeyGumbel {
-                    key,
-                    alpha,
-                    context_width,
-                    deduplicate_contexts,
-                    ..
-                },
-            ) => VllmDetector::DualKeyGumbel {
-                key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, *key),
-                key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, *key),
-                alpha: *alpha,
-                context: VllmContextPolicy {
-                    context_width: *context_width,
-                    deduplicate_contexts: *deduplicate_contexts,
-                },
-            },
-            _ => return Err(ResolveError::UnsupportedProfile.into()),
-        };
-
-        let kind = DetectorKind::Vllm(algorithm);
-        Self::new(kind, profile.threshold).map_err(BuildError::Config)
     }
 
     fn from_sglang_profile(profile: &SglangProfile) -> Result<Self, BuildError> {
@@ -485,7 +435,7 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{SglangPrf, SglangRelease, VllmPrf, VllmProfile, VllmRelease};
+    use crate::{SglangPrf, SglangRelease, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease};
 
     #[test]
     fn synthid_rejects_invalid_settings() {
@@ -669,27 +619,38 @@ mod tests {
         deduplicate_contexts: bool,
         threshold: f64,
         context_width: usize,
-    ) -> Result<WatermarkDetector, ConfigError> {
-        WatermarkDetector::new(
-            DetectorKind::Vllm(VllmDetector::Gumbel {
+    ) -> Result<WatermarkDetector, BuildError> {
+        WatermarkDetector::from_profile(&Profile::Vllm(VllmProfile {
+            release: VllmRelease::V0_35_0,
+            algorithm: VllmAlgorithm::Gumbel {
+                prf: VllmPrf::Philox,
                 key: 42,
-                context: VllmContextPolicy {
-                    context_width,
-                    deduplicate_contexts,
-                },
-            }),
+                context_width,
+                deduplicate_contexts,
+            },
             threshold,
-        )
+        }))
     }
 
     #[test]
     fn test_invalid_context_width() {
         assert!(matches!(
             create_gumbel_detector(true, 0.01, 0),
-            Err(ConfigError::Zero {
+            Err(BuildError::Config(ConfigError::Zero {
                 parameter: ConfigParameter::ContextWidth
-            })
+            }))
         ));
+    }
+
+    #[test]
+    fn dual_key_rejects_zero_context_width_during_construction() {
+        let profile = dual_key_profile(0.5, 0, true);
+        assert_eq!(
+            VllmDetector::from_profile(&profile).err(),
+            Some(BuildError::Config(ConfigError::Zero {
+                parameter: ConfigParameter::ContextWidth,
+            }))
+        );
     }
 
     #[test]
@@ -697,9 +658,9 @@ mod tests {
         for threshold in [0.0, 1.0, f64::NAN] {
             assert!(matches!(
                 create_gumbel_detector(true, threshold, 2),
-                Err(ConfigError::InvalidOpenProbability {
+                Err(BuildError::Config(ConfigError::InvalidOpenProbability {
                     parameter: ConfigParameter::Threshold
-                })
+                }))
             ));
         }
     }

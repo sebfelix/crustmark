@@ -1,7 +1,14 @@
 use super::{Evaluation, accumulate_scores, gumbel_result};
 use crate::context::VllmContextPolicy;
+use crate::key_derivation::{
+    DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
+};
 use crate::prf::vllm::philox_word;
 use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
+use crate::{
+    BuildError, ConfigError, ConfigParameter, ResolveError, VllmAlgorithm, VllmProfile,
+    VllmSchemeId,
+};
 
 /// Scoring keys and context policy for vLLM Gumbel-max detection.
 pub(super) enum VllmDetector {
@@ -18,6 +25,65 @@ pub(super) enum VllmDetector {
 }
 
 impl VllmDetector {
+    /// Resolves the scheme, derives both scoring keys for dual-key profiles
+    /// and validates the algorithm settings. The parent detector checks the threshold.
+    pub(super) fn from_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
+        let detector = match (profile.resolve()?, &profile.algorithm) {
+            (
+                VllmSchemeId::GumbelPhiloxV1,
+                VllmAlgorithm::Gumbel {
+                    key,
+                    context_width,
+                    deduplicate_contexts,
+                    ..
+                },
+            ) => Self::Gumbel {
+                key: *key,
+                context: VllmContextPolicy {
+                    context_width: *context_width,
+                    deduplicate_contexts: *deduplicate_contexts,
+                },
+            },
+            (
+                VllmSchemeId::DualKeyGumbelPhiloxV1,
+                VllmAlgorithm::DualKeyGumbel {
+                    key,
+                    alpha,
+                    context_width,
+                    deduplicate_contexts,
+                    ..
+                },
+            ) => Self::DualKeyGumbel {
+                key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, *key),
+                key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, *key),
+                alpha: *alpha,
+                context: VllmContextPolicy {
+                    context_width: *context_width,
+                    deduplicate_contexts: *deduplicate_contexts,
+                },
+            },
+            _ => return Err(ResolveError::UnsupportedProfile.into()),
+        };
+
+        detector.validate()?;
+        Ok(detector)
+    }
+
+    /// Checks the context width first. Dual-key profiles also require alpha in [0, 1].
+    fn validate(&self) -> Result<(), ConfigError> {
+        match self {
+            Self::Gumbel { context, .. } => {
+                context.validate()?;
+            }
+            Self::DualKeyGumbel { alpha, context, .. } => {
+                context.validate()?;
+                ConfigParameter::Alpha.validate_probability(*alpha)?;
+            }
+        }
+
+        Ok(())
+    }
+
     /// Scores completion tokens using vLLM's own context padding.
     /// Both schemes ignore the prompt. Dual-key scoring weights key B by
     /// `alpha` and key A by `1 - alpha` at each scored position.
