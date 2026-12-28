@@ -205,6 +205,8 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         assert_eq!(prompted.score, res.score, "{case}");
         assert_eq!(prompted.p_value, res.p_value, "{case}");
         assert_eq!(prompted.is_watermarked, res.is_watermarked, "{case}");
+        assert!(res.details.is_none(), "{case}");
+        assert!(prompted.details.is_none(), "{case}");
 
         let output = r["out"].as_object().unwrap();
         assert_eq!(

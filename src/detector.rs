@@ -1,5 +1,6 @@
 mod tensorrt_llm;
 mod transformers;
+mod vllm;
 
 use crate::SglangSchemeId::{DualKeyGumbelMurmurHash3V1, GumbelMurmurHash3V1, SynthIdV1};
 use crate::VllmSchemeId::{DualKeyGumbelPhiloxV1, GumbelPhiloxV1};
@@ -8,13 +9,14 @@ use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
-use crate::statistics::{binomial_survival, gamma_survival, gamma_survival_integer_shape};
+use crate::statistics::{binomial_survival, gamma_survival_integer_shape};
 use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv};
 use crate::{ConfigError, ConfigParameter};
-use crate::{Profile, ResolveError, prf::vllm::philox_word};
+use crate::{Profile, ResolveError};
 use crate::{SglangAlgorithm, SglangProfile, VllmAlgorithm, VllmProfile};
 use tensorrt_llm::TensorRtLlmDetector;
 use transformers::TransformersDetector;
+use vllm::VllmDetector;
 
 /// Statistics and decision returned by a watermark detector.
 pub struct Detection {
@@ -105,23 +107,10 @@ pub enum BuildError {
 }
 
 enum DetectorKind {
-    Vllm(VllmDetectorKind),
+    Vllm(VllmDetector),
     Sglang(SglangDetectorKind),
     TensorRtLlm(TensorRtLlmDetector),
     Transformers(TransformersDetector),
-}
-
-enum VllmDetectorKind {
-    Gumbel {
-        key: u64,
-        context: VllmContextPolicy,
-    },
-    DualKeyGumbel {
-        key_a: u64,
-        key_b: u64,
-        alpha: f64,
-        context: VllmContextPolicy,
-    },
 }
 
 enum SglangDetectorKind {
@@ -149,10 +138,10 @@ impl DetectorKind {
             Self::TensorRtLlm(detector) => detector.context.validate()?,
 
             // vLLM algorithms
-            Self::Vllm(VllmDetectorKind::Gumbel { context, .. }) => {
+            Self::Vllm(VllmDetector::Gumbel { context, .. }) => {
                 context.validate()?;
             }
-            Self::Vllm(VllmDetectorKind::DualKeyGumbel { alpha, context, .. }) => {
+            Self::Vllm(VllmDetector::DualKeyGumbel { alpha, context, .. }) => {
                 context.validate()?;
                 ConfigParameter::Alpha.validate_probability(*alpha)?;
             }
@@ -177,29 +166,10 @@ impl DetectorKind {
         Ok(())
     }
 
-    fn vllm_gumbel_score(key: u64, context: &[i64], token_id: u32) -> f64 {
-        let philox_word = philox_word(key, context, token_id);
-        let mantissa = philox_word >> 8;
-        // 2^24 + 1 = 16_777_217
-        let philox_uniform: f32 = ((mantissa + 1) as f64 / 16_777_217.0) as f32;
-        -f64::from(-philox_uniform).ln_1p()
-    }
-
     fn sglang_gumbel_score(key: u64, context_hash: u32, token_id: u32) -> f64 {
         let hash = watermark_hash(key, context_hash, token_id);
         let uniform = (f64::from(hash) + 0.5) / 2_f64.powi(32);
         -(-uniform).ln_1p()
-    }
-}
-
-fn vllm_dual_key_p_value(alpha: f64, score: f64, num_scored_tokens: usize) -> f64 {
-    let variance = (1.0 - alpha).powi(2) + alpha.powi(2);
-    let scaled_score = score / variance;
-    let shape = num_scored_tokens as f64 / variance;
-    if matches!(alpha, 0.0 | 0.5 | 1.0) {
-        gamma_survival_integer_shape(scaled_score, shape.round() as usize)
-    } else {
-        gamma_survival(scaled_score, shape)
     }
 }
 
@@ -282,7 +252,7 @@ impl WatermarkDetector {
                     deduplicate_contexts,
                     ..
                 },
-            ) => VllmDetectorKind::Gumbel {
+            ) => VllmDetector::Gumbel {
                 key: *key,
                 context: VllmContextPolicy {
                     context_width: *context_width,
@@ -298,7 +268,7 @@ impl WatermarkDetector {
                     deduplicate_contexts,
                     ..
                 },
-            ) => VllmDetectorKind::DualKeyGumbel {
+            ) => VllmDetector::DualKeyGumbel {
                 key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, *key),
                 key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, *key),
                 alpha: *alpha,
@@ -384,30 +354,7 @@ impl WatermarkDetector {
             DetectorKind::TensorRtLlm(detector) => detector.evaluate(token_ids, prompt_token_ids),
 
             // vLLM
-            DetectorKind::Vllm(VllmDetectorKind::Gumbel { key, context }) => {
-                let tokens = context.prepare_inputs(token_ids);
-                let windows = context.windows(&tokens);
-
-                gumbel_result(accumulate_scores(windows, |context, token| {
-                    DetectorKind::vllm_gumbel_score(*key, context, token as u32)
-                }))
-            }
-            DetectorKind::Vllm(VllmDetectorKind::DualKeyGumbel {
-                key_a,
-                key_b,
-                alpha,
-                context,
-            }) => {
-                let tokens = context.prepare_inputs(token_ids);
-                let windows = context.windows(&tokens);
-
-                let (count, score) = accumulate_scores(windows, |context, token| {
-                    let s_a = DetectorKind::vllm_gumbel_score(*key_a, context, token as u32);
-                    let s_b = DetectorKind::vllm_gumbel_score(*key_b, context, token as u32);
-                    (1.0 - alpha) * s_a + alpha * s_b
-                });
-                Evaluation::new(count, score, vllm_dual_key_p_value(*alpha, score, count))
-            }
+            DetectorKind::Vllm(detector) => detector.evaluate(token_ids, prompt_token_ids),
 
             // SGLang
             DetectorKind::Sglang(SglangDetectorKind::Gumbel { key, context }) => {
@@ -724,7 +671,7 @@ mod tests {
         context_width: usize,
     ) -> Result<WatermarkDetector, ConfigError> {
         WatermarkDetector::new(
-            DetectorKind::Vllm(VllmDetectorKind::Gumbel {
+            DetectorKind::Vllm(VllmDetector::Gumbel {
                 key: 42,
                 context: VllmContextPolicy {
                     context_width,
