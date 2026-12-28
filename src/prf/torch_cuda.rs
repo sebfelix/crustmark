@@ -53,9 +53,71 @@ impl PhiloxPosition {
     }
 }
 
+/// Range and radix mask shared by all keys of one CUDA permutation.
+#[derive(Debug, Clone, Copy)]
+struct SortKey {
+    mask: u64,
+    use_32bit: bool,
+}
+
+impl SortKey {
+    /// Selects the smallest supported integer width for the required radix bits.
+    fn new(n: u32) -> Self {
+        let bits = key_bits(n);
+        let mask = if bits == 64 {
+            u64::MAX
+        } else {
+            (1_u64 << bits) - 1
+        };
+        Self {
+            mask,
+            use_32bit: bits <= 32,
+        }
+    }
+
+    /// Converts a raw Philox pair to its unsigned radix sort key.
+    ///
+    /// PyTorch's random_ excludes the signed maximum, leaving 2^width - 1
+    /// possible values. The signed lower bound cancels out when CUB flips
+    /// the sign bit before sorting, so only reduction and masking remain.
+    fn apply(&self, raw: u64) -> u64 {
+        let reduced = if self.use_32bit {
+            raw % u64::from(u32::MAX)
+        } else {
+            raw % u64::MAX
+        };
+        reduced & self.mask
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PhiloxPosition, key_bits, philox_pairs};
+    use super::{PhiloxPosition, SortKey, key_bits, philox_pairs};
+
+    #[test]
+    fn reduces_the_full_draw_before_masking_low_bits() {
+        let key = SortKey::new(32);
+        assert_eq!(key.apply(1 << 32), 1);
+        assert_eq!(key.apply(0x3fff), 0x1fff);
+        assert_eq!(SortKey::new(0).apply(1), 0);
+    }
+
+    #[test]
+    fn switches_the_reduction_range_at_the_radix_boundary() {
+        let max = u64::from(u32::MAX);
+        assert_eq!(SortKey::new(30_083).apply(max), 0);
+        let wide = SortKey::new(30_084);
+        assert_eq!(wide.apply(max), max);
+        assert_eq!(wide.apply(1 << 32), 1 << 32);
+        assert_eq!(wide.apply(1 << 33), 0);
+    }
+
+    #[test]
+    fn preserves_all_64_bits_except_the_excluded_endpoint() {
+        let key = SortKey::new(u32::MAX);
+        assert_eq!(key.apply(u64::MAX - 1), u64::MAX - 1);
+        assert_eq!(key.apply(u64::MAX), 0);
+    }
 
     // Each expected pair packs four successive outputs from PyTorch 2.13's
     // at::Philox4_32(seed, thread, block) in CUDA random_ order.
