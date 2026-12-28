@@ -1,3 +1,5 @@
+use super::philox::philox4x32_10;
+
 /// Number of low bits used for the radix sort in PyTorch 2.13's CUDA randperm.
 ///
 /// PyTorch targets a 90% probability of distinct keys and shuffles ties
@@ -6,6 +8,21 @@ fn key_bits(n: u32) -> u32 {
     let n = f64::from(n);
     let log_term = n - (6.0 * n.powi(2) + 1.0) / (12.0 * 0.9_f64.ln());
     64_u32.min(log_term.log2().ceil() as u32)
+}
+
+/// Returns both raw 64-bit draws from one Philox block on a CUDA thread.
+///
+/// PyTorch packs each consecutive pair of words with the first word in the
+/// high half. Range reduction and radix masking happen after this step.
+fn philox_pairs(seed: u64, thread: u32, block: u32) -> [u64; 2] {
+    let key = [seed as u32, (seed >> 32) as u32];
+    let counter = [block, 0, thread, 0];
+    let [x, y, z, w] = philox4x32_10(counter, key);
+
+    [
+        (u64::from(x) << 32) | u64::from(y),
+        (u64::from(z) << 32) | u64::from(w),
+    ]
 }
 
 /// Location of a token's sort key in PyTorch's CUDA Philox output.
@@ -38,7 +55,53 @@ impl PhiloxPosition {
 
 #[cfg(test)]
 mod tests {
-    use super::{PhiloxPosition, key_bits};
+    use super::{PhiloxPosition, key_bits, philox_pairs};
+
+    // Each expected pair packs four successive outputs from PyTorch 2.13's
+    // at::Philox4_32(seed, thread, block) in CUDA random_ order.
+    #[test]
+    fn packs_both_word_pairs_in_cuda_order() {
+        assert_eq!(
+            philox_pairs(0, 0, 0),
+            [0x6627_e8d5_e169_c58d, 0xbc57_ac4c_9b00_dbd8]
+        );
+    }
+
+    #[test]
+    fn distinguishes_thread_and_block_counters() {
+        let seed = 15_485_863;
+        assert_eq!(
+            philox_pairs(seed, 1, 0),
+            [0x03ca_5159_7e9e_15f5, 0x7a1c_3e8c_b518_92e3]
+        );
+        assert_eq!(
+            philox_pairs(seed, 0, 1),
+            [0xa11c_4d58_0214_33f2, 0x3192_1617_29cc_2b38]
+        );
+    }
+
+    #[test]
+    fn uses_both_halves_of_wide_seeds() {
+        assert_eq!(
+            philox_pairs((1 << 40) + 3, 1024, 5),
+            [0xc35e_70e8_ba92_2cf6, 0xe0dc_7660_7a0e_6cd0]
+        );
+        assert_eq!(
+            philox_pairs(u64::MAX - 1, 151_935, 24),
+            [0xde58_a68d_e335_c040, 0xf1ed_48ce_f40b_0359]
+        );
+    }
+
+    #[test]
+    fn selects_the_second_pair_before_drawing_another_block() {
+        let draw = |index| {
+            let pos = PhiloxPosition::new(index, 30_720);
+            philox_pairs(15_485_863, pos.thread, pos.block)[pos.pair]
+        };
+        assert_eq!(draw(0), 0xe650_7aea_249e_4ed6);
+        assert_eq!(draw(30_720), 0x091f_9a53_b96b_094a);
+        assert_eq!(draw(61_440), 0xa11c_4d58_0214_33f2);
+    }
 
     #[test]
     fn cycles_through_threads_before_advancing_the_pair_and_block() {
