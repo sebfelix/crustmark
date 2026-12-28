@@ -66,7 +66,7 @@ fn check_fixture(json: &str, name: &str, scheme: TensorRtLlmSchemeId, count: usi
         let settings = profile(name, input);
         assert_eq!(settings.algorithm.to_string(), name);
         let profile = Profile::TensorRtLlm(settings);
-        assert_eq!(profile.commit(), data["commit"]);
+        assert_eq!(profile.commit(), Some(data["commit"].as_str().unwrap()));
         assert_eq!(resolve(&profile), Ok(SchemeId::TensorRtLlm(scheme)));
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
         let ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();

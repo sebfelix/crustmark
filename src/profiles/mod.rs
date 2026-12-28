@@ -47,13 +47,16 @@ pub enum Profile {
 }
 
 impl Profile {
-    /// Git commit of the upstream engine release.
-    pub const fn commit(&self) -> &'static str {
+    /// Returns the upstream Git commit recorded for this exact release.
+    ///
+    /// A compatible patch release may have no recorded commit (`None`).
+    /// Use [`resolve`] to check whether the profile is supported.
+    pub const fn commit(&self) -> Option<&'static str> {
         match self {
-            Self::Vllm(profile) => profile.release.commit(),
-            Self::Sglang(profile) => profile.release.commit(),
-            Self::TensorRtLlm(profile) => profile.release.commit(),
-            Self::Transformers(profile) => profile.release.commit(),
+            Self::Vllm(profile) => Some(profile.release.commit()),
+            Self::Sglang(profile) => Some(profile.release.commit()),
+            Self::TensorRtLlm(profile) => Some(profile.release.commit()),
+            Self::Transformers(profile) => Some(profile.release.commit()),
         }
     }
 }
@@ -107,7 +110,7 @@ mod tests {
                 },
                 threshold: 0.01,
             });
-            assert_eq!(profile.commit(), release.commit());
+            assert_eq!(profile.commit(), Some(release.commit()));
             assert_eq!(
                 resolve(&profile),
                 Ok(SchemeId::Sglang(SglangSchemeId::GumbelMurmurHash3V1)),
@@ -179,7 +182,7 @@ mod tests {
             ..profile.clone()
         };
         let profile = Profile::Vllm(profile);
-        assert_eq!(profile.commit(), release.commit());
+        assert_eq!(profile.commit(), Some(release.commit()));
         assert_eq!(
             resolve(&profile),
             Ok(SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1))

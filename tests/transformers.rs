@@ -35,7 +35,10 @@ fn profile_resolves_both_schemes_and_preserves_release_commit() {
         ),
     ] {
         let profile = Profile::Transformers(settings(scheme));
-        assert_eq!(profile.commit(), TransformersRelease::V5_27_1.commit());
+        assert_eq!(
+            profile.commit(),
+            Some(TransformersRelease::V5_27_1.commit())
+        );
         assert_eq!(resolve(&profile), Ok(SchemeId::Transformers(expected)));
     }
 }
