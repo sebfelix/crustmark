@@ -30,6 +30,8 @@ pub enum ConfigParameter {
     VocabSize,
     /// Expected fraction of green tokens under the unwatermarked model.
     GreenlistRatio,
+    /// SM count times maximum resident threads per SM on the generating CUDA GPU.
+    ThreadCapacity,
 }
 
 /// Invalid detector settings.

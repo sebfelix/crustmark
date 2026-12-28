@@ -3,8 +3,8 @@ use crate::context::TransformersContextPolicy;
 use crate::prf::torch_cpu::is_green;
 use crate::prf::transformers::{SelfHash, lefthash_seed};
 use crate::{
-    BuildError, ConfigParameter, DetectionDetails, TransformersAlgorithm, TransformersProfile,
-    TransformersSeedingScheme, p_value_from_z_score,
+    BuildError, ConfigParameter, DetectionDetails, TransformersAlgorithm, TransformersPrf,
+    TransformersProfile, TransformersSeedingScheme, p_value_from_z_score,
 };
 
 /// Key-specific state shared across all windows scored by a detector.
@@ -14,11 +14,18 @@ enum SeedGenerator {
 }
 
 impl SeedGenerator {
-    /// Builds the lookup table once for SelfHash. LeftHash only needs the key.
-    fn new(scheme: TransformersSeedingScheme, hashing_key: u64) -> Self {
-        match scheme {
-            TransformersSeedingScheme::LeftHash => Self::LeftHash(hashing_key),
-            TransformersSeedingScheme::SelfHash => Self::SelfHash(SelfHash::new_cpu(hashing_key)),
+    /// Builds the SelfHash table once using the generating device's permutation.
+    /// LeftHash derives its seed independently of the permutation generator.
+    fn new(scheme: TransformersSeedingScheme, hashing_key: u64, prf: TransformersPrf) -> Self {
+        match (scheme, prf) {
+            (TransformersSeedingScheme::LeftHash, _) => Self::LeftHash(hashing_key),
+            (TransformersSeedingScheme::SelfHash, TransformersPrf::TorchCpuMt19937) => {
+                Self::SelfHash(SelfHash::new_cpu(hashing_key))
+            }
+            (
+                TransformersSeedingScheme::SelfHash,
+                TransformersPrf::TorchCudaPhilox { thread_capacity },
+            ) => Self::SelfHash(SelfHash::new_cuda(hashing_key, thread_capacity)),
         }
     }
 
@@ -55,6 +62,7 @@ impl TransformersDetector {
     pub(super) fn from_profile(profile: &TransformersProfile) -> Result<Self, BuildError> {
         profile.resolve()?;
         let TransformersAlgorithm::RedGreen {
+            prf,
             seeding_scheme,
             hashing_key,
             vocab_size,
@@ -62,17 +70,19 @@ impl TransformersDetector {
             context_width,
             ignore_repeated_ngrams,
             bos_token_id,
-            ..
         } = &profile.algorithm;
         ConfigParameter::GreenlistRatio.validate_open_probability(*greenlist_ratio)?;
         // PyTorch switches to a different CPU shuffle at u32::MAX / 20.
         ConfigParameter::VocabSize.validate_range(*vocab_size, 1, (u32::MAX / 20 - 1) as usize)?;
         // LeftHash adds one target token to the context width.
         ConfigParameter::ContextWidth.validate_range(*context_width, 1, usize::MAX - 1)?;
+        if let TransformersPrf::TorchCudaPhilox { thread_capacity } = prf {
+            ConfigParameter::ThreadCapacity.validate_positive(*thread_capacity as usize)?;
+        }
 
         let greenlist_size = ((*vocab_size as f64) * greenlist_ratio) as u32;
         Ok(Self {
-            seed_generator: SeedGenerator::new(*seeding_scheme, *hashing_key),
+            seed_generator: SeedGenerator::new(*seeding_scheme, *hashing_key, *prf),
             context: TransformersContextPolicy {
                 context_width: *context_width,
                 seeding_scheme: *seeding_scheme,
@@ -158,7 +168,7 @@ impl TransformersDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ConfigError, TransformersPrf, TransformersRelease};
+    use crate::{ConfigError, TransformersRelease};
 
     fn profile(
         vocab_size: usize,
@@ -362,16 +372,42 @@ mod tests {
     }
 
     #[test]
-    fn lefthash_uses_only_the_immediate_predecessor() {
-        let generator = SeedGenerator::new(TransformersSeedingScheme::LeftHash, 15_485_863);
-        assert_eq!(generator.seed(&[3, 7]), 46_457_589);
-        assert_eq!(generator.seed(&[3, 11]), 46_457_589);
-        assert_eq!(generator.seed(&[13, 3, 11]), 46_457_589);
+    fn lefthash_uses_only_the_immediate_predecessor_for_both_prfs() {
+        for prf in [
+            TransformersPrf::TorchCpuMt19937,
+            TransformersPrf::TorchCudaPhilox {
+                thread_capacity: 30_720,
+            },
+        ] {
+            let generator =
+                SeedGenerator::new(TransformersSeedingScheme::LeftHash, 15_485_863, prf);
+            assert_eq!(generator.seed(&[3, 7]), 46_457_589);
+            assert_eq!(generator.seed(&[3, 11]), 46_457_589);
+            assert_eq!(generator.seed(&[13, 3, 11]), 46_457_589);
+        }
     }
 
     #[test]
-    fn selfhash_includes_the_target_in_the_window() {
-        let generator = SeedGenerator::new(TransformersSeedingScheme::SelfHash, 15_485_863);
+    fn cuda_selfhash_uses_the_recorded_gpu_permutation() {
+        let generator = SeedGenerator::new(
+            TransformersSeedingScheme::SelfHash,
+            15_485_863,
+            TransformersPrf::TorchCudaPhilox {
+                thread_capacity: 30_720,
+            },
+        );
+        // Same key and windows as the CPU case, recorded with PyTorch 2.13 CUDA.
+        assert_eq!(generator.seed(&[3]), 24_835_641_853_151_367);
+        assert_eq!(generator.seed(&[7, 11, 3]), 5_183_316_967_778_838);
+    }
+
+    #[test]
+    fn cpu_selfhash_includes_the_target_in_the_window() {
+        let generator = SeedGenerator::new(
+            TransformersSeedingScheme::SelfHash,
+            15_485_863,
+            TransformersPrf::TorchCpuMt19937,
+        );
         // Reference seeds from Transformers 5.27.1.
         assert_eq!(generator.seed(&[3]), 12_974_505_249_251_180_699);
         assert_eq!(generator.seed(&[7, 11, 3]), 11_126_170_155_911_504_069);
