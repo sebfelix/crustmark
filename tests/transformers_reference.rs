@@ -6,27 +6,28 @@ use serde_json::{Value, from_value};
 
 const RELEASE: TransformersRelease = TransformersRelease::V5_27_1;
 const TOKENS: &str = include_str!("fixtures/tokens/transformers/5.27.1/red_green.json");
+const CUDA: &str = include_str!("fixtures/tokens/transformers/5.27.1/red_green_cuda.json");
 const TEXT: &str =
     include_str!("fixtures/text/transformers/5.27.1/red_green_qwen3_0_6b_generated.json");
 const MODEL: &str = "Qwen/Qwen3-0.6B";
 const REVISION: &str = "c1899de289a04d12100db370d81485cdf75e47ca";
 
-fn fixture(json: &str) -> Value {
+fn fixture(json: &str, device: &str) -> Value {
     let data: Value = serde_json::from_str(json).unwrap();
     assert_eq!(data["engine"], "transformers");
     assert_eq!(data["version"], RELEASE.to_string());
     assert_eq!(RELEASE.commit(), Some(data["commit"].as_str().unwrap()));
     assert_eq!(data["algorithm"], "red_green");
-    assert_eq!(data["device"], "cpu");
+    assert_eq!(data["device"], device);
     assert_eq!(data["torch"], "2.13.0+cpu");
     data
 }
 
-fn profile(input: &Value) -> Profile {
+fn profile(input: &Value, prf: TransformersPrf) -> Profile {
     Profile::Transformers(TransformersProfile {
         release: RELEASE,
         algorithm: TransformersAlgorithm::RedGreen {
-            prf: TransformersPrf::TorchCpuMt19937,
+            prf,
             seeding_scheme: input["seeding_scheme"].as_str().unwrap().parse().unwrap(),
             hashing_key: input["hashing_key"].as_u64().unwrap(),
             vocab_size: from_value(input["vocab_size"].clone()).unwrap(),
@@ -71,13 +72,27 @@ fn check(result: Detection, case: &Value) {
 
 #[test]
 fn token_cases_match_transformers_cpu() {
-    let data = fixture(TOKENS);
+    check_token_cases(fixture(TOKENS, "cpu"), TransformersPrf::TorchCpuMt19937, 26);
+}
+
+#[test]
+fn token_cases_match_transformers_with_replayed_cuda_permutations() {
+    let data = fixture(CUDA, "cuda_replay");
+    let thread_capacity = from_value(data["thread_capacity"].clone()).unwrap();
+    check_token_cases(
+        data,
+        TransformersPrf::TorchCudaPhilox { thread_capacity },
+        10,
+    );
+}
+
+fn check_token_cases(data: Value, prf: TransformersPrf, count: usize) {
     let cases = data["references"].as_array().unwrap();
-    assert_eq!(cases.len(), 26);
+    assert_eq!(cases.len(), count);
     for case in cases {
         let input = &case["in"];
         let ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();
-        let detector = WatermarkDetector::from_profile(&profile(input)).unwrap();
+        let detector = WatermarkDetector::from_profile(&profile(input, prf)).unwrap();
         check(detector.detect(&ids), case);
         // A separate prompt must leave the completion-only reference unchanged.
         check(detector.detect_with_prompt(&ids, &[17, 23, 42]), case);
@@ -86,7 +101,7 @@ fn token_cases_match_transformers_cpu() {
 
 #[test]
 fn qwen_completions_match_with_correct_key_wrong_key_and_no_watermark() {
-    let data = fixture(TEXT);
+    let data = fixture(TEXT, "cpu");
     assert_eq!(data["tokenizer"]["repo_id"], MODEL);
     assert_eq!(data["tokenizer"]["commit"], REVISION);
     let cases = data["references"].as_array().unwrap();
@@ -106,7 +121,9 @@ fn qwen_completions_match_with_correct_key_wrong_key_and_no_watermark() {
             assert_eq!(case["sample"], sample);
             let ids: Vec<u32> = from_value(data["samples"][sample]["token_ids"].clone()).unwrap();
             assert_eq!(ids.len(), 96);
-            let detector = WatermarkDetector::from_profile(&profile(input)).unwrap();
+            let detector =
+                WatermarkDetector::from_profile(&profile(input, TransformersPrf::TorchCpuMt19937))
+                    .unwrap();
             check(detector.detect(&ids), case);
         }
     }
@@ -122,13 +139,15 @@ fn pinned_qwen_text_matches_transformers_cpu() {
     }
     .load()
     .unwrap();
-    let data = fixture(TEXT);
+    let data = fixture(TEXT, "cpu");
     for case in data["references"].as_array().unwrap() {
         let sample = &data["samples"][case["sample"].as_str().unwrap()];
         let text = sample["text"].as_str().unwrap();
-        let detector =
-            crustmark::TextDetector::from_profile(&profile(&case["in"]), tokenizer.clone())
-                .unwrap();
+        let detector = crustmark::TextDetector::from_profile(
+            &profile(&case["in"], TransformersPrf::TorchCpuMt19937),
+            tokenizer.clone(),
+        )
+        .unwrap();
         let ids = detector.token_ids(text).unwrap();
         assert_eq!(serde_json::json!(ids), sample["token_ids"]);
         check(detector.detect_text(text).unwrap(), case);

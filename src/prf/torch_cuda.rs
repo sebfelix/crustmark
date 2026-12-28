@@ -221,7 +221,7 @@ fn sort_keys(n: u32, seed: u64, thread_capacity: u32) -> Vec<u64> {
     let mut keys = vec![0_u64; n as usize];
     let stride = thread_capacity as usize;
 
-    for (block, chunk) in keys.chunks_mut(2 * stride).enumerate() {
+    for (block, chunk) in keys.chunks_mut(stride.saturating_mul(2)).enumerate() {
         let (first, second) = chunk.split_at_mut(stride.min(chunk.len()));
 
         for (thread, slot) in first.iter_mut().enumerate() {
@@ -294,8 +294,8 @@ fn shuffle_ties(keys: &[u64], order: &mut [u32], seed: u64, blocks: u32) {
 
 /// Reproduces PyTorch 2.13 CUDA `randperm` for a freshly seeded generator.
 ///
-/// `thread_capacity` is the generating GPU's SM count times its maximum
-/// resident threads per SM. Returns an empty vector for zero size or capacity.
+/// `thread_capacity` counts threads in complete 256-thread blocks across
+/// the generating GPU's SMs. Returns an empty vector for zero size or capacity.
 pub(super) fn randperm(n: u32, seed: u64, thread_capacity: u32) -> Vec<u32> {
     if thread_capacity == 0 || n == 0 {
         return Vec::new();
@@ -562,29 +562,40 @@ mod tests {
 
     #[test]
     fn randperm_matches_complete_cuda_permutations() {
-        // Recorded by tests/reference_generators/transformers/cuda_probe.py
-        // on an RTX PRO 1000 Blackwell laptop GPU with PyTorch 2.13.0+cu130.
-        // Each row contains n, seed and the observed permutation's SHA-256.
-        #[rustfmt::skip]
-        let cases = [
-            (32, 0, "3e0492068818d2d1d460bb62d702e572a0cd5aa9bd6494bb2aed2b485969f27f"),
-            (32, 58, "9757f4b7b94cd19c8cbea6a8f6f591679907e4f2141800c3d447d4ec03187c52"),
-            (128, 15_485_863, "af381f577b71f9dc0c410fed740347c1e51375fcb6efeef5c83872e8e67f2649"),
-            (129, 1_099_511_627_779, "cb4afd72f88dd5d40b98a717e4346ae268c432bad262c228a1d3417f63269384"),
-            (30_083, 16, "184470f135715b165fe898cede1b40f142d99220ec463814199bca35ebf22434"),
-            (30_084, 13, "70c3450c2828b4224bcf80700f4476302832f2eb1e508eb8946fa45f16382edb"),
-            (32_000, 15_485_863, "79b7d3935218d02cedb9d25002747b08081636e393ed10ae1f99d8e7d632fcff"),
-            (50_257, 15_485_863, "b458bcf5eb2b07a4b21d7ae72a47726fff7eb48ea5e44b6e75182b89f96c41ed"),
-            (128_256, 1_099_511_627_779, "60d9f2001701f3988f06fa11c6fe7dce20b1e0f0369f62c74c07a978f0f9dffe"),
-            (151_936, 15_485_863, "2fd05ce1a7282b1b6afd01f39afe39c5ad9e243e6a81d6843e2c519d283fbe3f"),
-            (1_000_003, 15_485_863, "8c010b41eb8eb061d13586e4e260f12486509366a1dfc97f999752c6f7c38032"),
-            (1_000_003, 1_099_511_627_779, "ce98a10e89a9bd8a5472a69acfcdf11c549a7adee447670d8b341cb854d7427d"),
-        ];
-        for (n, seed, expected) in cases {
-            let order = randperm(n, seed, 30_720);
+        let report: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/reference_generators/transformers/cuda.results.json"
+        ))
+        .unwrap();
+        assert_eq!(report["mode"], "cuda");
+        assert_eq!(report["torch"], "2.13.0+cu130");
+        assert_eq!(report["transformers"], "5.27.1");
+        assert_eq!(report["ok"], true);
+        let capacity = serde_json::from_value(report["capacity"].clone()).unwrap();
+        let cases = report["permutations"].as_array().unwrap();
+        assert_eq!(cases.len(), 12);
+        for case in cases {
+            let n = serde_json::from_value(case["n"].clone()).unwrap();
+            let seed = case["seed"].as_str().unwrap().parse().unwrap();
+            let order = randperm(n, seed, capacity);
             assert_eq!(
+                case["permutation"]["sha256"],
                 fingerprint(order.into_iter().map(u64::from)),
-                expected,
+                "n = {n}, seed = {seed}"
+            );
+        }
+
+        // Compare the entire ordered greenlist from each observed generator seed.
+        let windows = report["windows"].as_array().unwrap();
+        assert_eq!(windows.len(), 12);
+        for window in windows {
+            let n: u32 = serde_json::from_value(window["n"].clone()).unwrap();
+            let seed = window["actual_seed"].as_str().unwrap().parse().unwrap();
+            let green = randperm(n, seed, capacity)
+                .into_iter()
+                .take((n / 4) as usize);
+            assert_eq!(
+                window["greenlist"]["sha256"],
+                fingerprint(green.map(u64::from)),
                 "n = {n}, seed = {seed}"
             );
         }
@@ -812,11 +823,14 @@ mod tests {
     }
 
     #[test]
-    fn iter_handles_capacities_larger_than_half_the_index_range() {
+    fn bulk_and_streamed_keys_handle_large_capacities() {
         let key = SortKey::new(9);
-        let keys: Vec<_> = key.iter(9, 58, u32::MAX).collect();
-        let expected: Vec<_> = (0..9).map(|id| key.at(58, id, u32::MAX)).collect();
-        assert_eq!(keys, expected);
+        // Doubling the first capacity would wrap to zero on 32-bit targets.
+        for capacity in [1 << 31, u32::MAX] {
+            let expected: Vec<_> = (0..9).map(|id| key.at(58, id, capacity)).collect();
+            assert_eq!(sort_keys(9, 58, capacity), expected);
+            assert_eq!(key.iter(9, 58, capacity).collect::<Vec<_>>(), expected);
+        }
     }
 
     #[test]
