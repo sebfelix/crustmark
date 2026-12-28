@@ -196,16 +196,33 @@ fn stable_order(keys: &[u64]) -> Vec<u32> {
 /// The group's start position in the sorted permutation selects the Philox
 /// subsequence. Draws begin after the `blocks` consumed by key generation.
 fn shuffle_group(group: &mut [u32], seed: u64, start: u32, blocks: u32) {
+    for (i, j) in shuffle_swaps(group.len(), seed, start, blocks) {
+        group.swap(i, j);
+    }
+}
+
+/// Yields CUDA's Fisher-Yates swaps for a tie group of `len` tokens.
+///
+/// Both indices are relative to the group. The first descends from `len - 1`
+/// to 1, and the second ranges from 0 through the first, including self-swaps.
+/// The group's absolute `start` selects the Philox subsequence, and `blocks`
+/// skips the draws already consumed by key generation.
+fn shuffle_swaps(
+    len: usize,
+    seed: u64,
+    start: u32,
+    blocks: u32,
+) -> impl Iterator<Item = (usize, usize)> {
     let mut words = [0_u32; 4];
-    for (draw, i) in (1..group.len()).rev().enumerate() {
+    (1..len).rev().enumerate().map(move |(draw, i)| {
         // Each block supplies four consecutive swaps.
         if draw % 4 == 0 {
             words = philox_words(seed, start, blocks + (draw / 4) as u32);
         }
         let word = words[draw % 4];
         let j = word as usize % (i + 1);
-        group.swap(i, j);
-    }
+        (i, j)
+    })
 }
 
 /// Shuffles runs of equal keys in the stable token order.
@@ -276,7 +293,7 @@ fn green_by_rank(
 mod tests {
     use super::{
         PhiloxPosition, SortKey, green_by_rank, key_bits, philox_pairs, philox_words, randperm,
-        shuffle_group, shuffle_ties, sort_keys, stable_order,
+        shuffle_group, shuffle_swaps, shuffle_ties, sort_keys, stable_order,
     };
 
     #[test]
@@ -426,6 +443,40 @@ mod tests {
         let mut order = stable_order(&keys);
         shuffle_ties(&keys, &mut order, 1, 2);
         assert_eq!(order, [1, 0, 2, 4, 3, 5, 6, 8, 7]);
+    }
+
+    #[test]
+    fn yields_no_swaps_for_empty_or_singleton_groups() {
+        for len in [0, 1] {
+            assert_eq!(shuffle_swaps(len, 58, 6, 1).next(), None);
+        }
+    }
+
+    #[test]
+    fn yields_the_recorded_cuda_tie_as_one_relative_swap() {
+        // Tokens 0 and 5 at positions 6 and 7 exchange places in the probe.
+        assert!(shuffle_swaps(2, 58, 6, 1).eq([(1, 0)]));
+    }
+
+    #[test]
+    fn yields_probe_swaps_across_three_philox_blocks() {
+        // Synthetic group from cuda_probe.py's Philox model. Keep self-swaps
+        // in the sequence even though they leave the permutation unchanged.
+        let swaps: Vec<_> = shuffle_swaps(10, 58, 6, 1).collect();
+        assert_eq!(
+            swaps,
+            [
+                (9, 2),
+                (8, 1),
+                (7, 4),
+                (6, 2),
+                (5, 5),
+                (4, 2),
+                (3, 3),
+                (2, 2),
+                (1, 1),
+            ]
+        );
     }
 
     #[test]
