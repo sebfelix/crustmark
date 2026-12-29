@@ -3,8 +3,8 @@ mod tensorrt_llm;
 mod transformers;
 mod vllm;
 
+use crate::ConfigError;
 use crate::statistics::gamma_survival_integer_shape;
-use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError};
 use sglang::SglangDetector;
 use tensorrt_llm::TensorRtLlmDetector;
@@ -139,6 +139,9 @@ pub struct WatermarkDetector {
 impl WatermarkDetector {
     /// Build a detector from a supported profile with valid settings.
     ///
+    /// Validation checks compatibility first, then algorithm settings and
+    /// finally the decision threshold.
+    ///
     /// # Errors
     ///
     /// Returns [`BuildError::Resolve`] for an unsupported scheme or
@@ -176,7 +179,6 @@ impl WatermarkDetector {
             ),
         };
 
-        ConfigParameter::Threshold.validate_open_probability(threshold)?;
         Ok(Self { kind, threshold })
     }
 
@@ -265,7 +267,7 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease};
+    use crate::{ConfigParameter, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease};
 
     fn dual_key_profile(
         alpha: f64,
@@ -363,13 +365,15 @@ mod tests {
     }
 
     #[test]
-    fn test_invalid_context_width() {
-        assert!(matches!(
-            create_gumbel_detector(true, 0.01, 0),
-            Err(BuildError::Config(ConfigError::Zero {
-                parameter: ConfigParameter::ContextWidth
-            }))
-        ));
+    fn vllm_checks_context_width_before_threshold() {
+        for threshold in [0.01, 0.0] {
+            assert!(matches!(
+                create_gumbel_detector(true, threshold, 0),
+                Err(BuildError::Config(ConfigError::Zero {
+                    parameter: ConfigParameter::ContextWidth
+                }))
+            ));
+        }
     }
 
     #[test]
