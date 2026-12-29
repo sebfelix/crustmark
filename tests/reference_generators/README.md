@@ -26,7 +26,7 @@ to check paths, release metadata and case coverage without a tokenizer.
 | --- | --- | --- |
 | [Transformers Red-Green](transformers/README.md) | Generate CPU token and Qwen references or replay both across releases | CPU, Transformers, PyTorch, model weights only for text generation |
 | [Transformers CUDA](transformers/cuda_probe.md) | Record CUDA permutations and greenlists, replay the detector across releases | NVIDIA GPU to record, CPU for replay |
-| [vLLM dual-key](vllm/generate_dual_key.py) | Checks an existing `gumbel.json` and writes `dual_key_gumbel.json` for six alpha values | CPU, vLLM detector |
+| [vLLM Gumbel](vllm/generate_gumbel.py) | Generates single-key and dual-key fixtures for a pinned release across six dual-key weights | CPU, vLLM detector |
 | [SGLang Gumbel](sglang/generate_gumbel.py) | Creates both Gumbel token fixtures for each pinned release | CPU, msgspec |
 | [SGLang SynthID](sglang/generate_synthid.py) | Records per-token hashes, g-values and the scoring mask | CPU, PyTorch |
 | [TensorRT-LLM Gumbel](tensorrt_llm/generate_gumbel.py) | Records Philox intermediates and both Gumbel detector outputs | CPU, NumPy, Pydantic, PyTorch |
@@ -34,9 +34,8 @@ to check paths, release metadata and case coverage without a tokenizer.
 | [vLLM text](vllm/generate_text.py) | Generates one marked or unmarked Qwen reference per invocation | vLLM, model weights |
 | [SGLang text](sglang/generate_text.py) | Generates a marked and an unmarked Qwen reference per algorithm, with a wrong-key check | SGLang, CUDA, model weights |
 
-The original vLLM single-key token fixtures are inputs to the dual-key generator.
-The [vLLM token notes](../fixtures/tokens/vllm/README.md) show how to reproduce an
-individual result. For SGLang token fixtures see the
+The [vLLM token notes](../fixtures/tokens/vllm/README.md) show how to reproduce
+both fixtures or an individual result. For SGLang token fixtures see the
 [compatibility matrix](../../docs/compatibility.md#reproduce-the-sglang-fixtures).
 
 For model revisions, prompts and reproduction commands see the
