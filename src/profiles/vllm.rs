@@ -4,7 +4,7 @@ use std::{fmt, ops::Range, str::FromStr};
 const SUPPORTED_RELEASES: Range<Version> = Version::new(0, 30, 0)..Version::new(0, 37, 0);
 
 /// An exact vLLM release. [`crate::resolve`] checks profile compatibility.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct VllmRelease {
     /// Upstream version, including the patch and any release candidate number.
     pub version: Version,
@@ -112,7 +112,7 @@ pub enum VllmAlgorithm {
         prf: VllmPrf,
         /// Watermark key used during generation.
         key: u64,
-        /// Number of preceding token IDs used as context. Must be positive.
+        /// Number of preceding token IDs used as context. Crustmark accepts `1..=256`.
         context_width: usize,
         /// Whether to score each distinct context only once.
         deduplicate_contexts: bool,
@@ -129,7 +129,7 @@ pub enum VllmAlgorithm {
         /// The vLLM detector defaults to 0.2 in 0.30.0–0.31.0 and 0.1 in
         /// 0.32.0–0.36.0. Crustmark requires an explicit value.
         alpha: f64,
-        /// Number of preceding token IDs used as context. Must be positive.
+        /// Number of preceding token IDs used as context. Crustmark accepts `1..=256`.
         context_width: usize,
         /// Whether to score each distinct context only once.
         deduplicate_contexts: bool,
@@ -181,7 +181,7 @@ pub enum VllmPrf {
 
 /// vLLM watermarking schemes supported by Crustmark.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum VllmSchemeId {
     /// Gumbel-max with the Philox PRF.
     GumbelPhiloxV1,
@@ -192,7 +192,7 @@ pub enum VllmSchemeId {
 /// Settings needed to match a vLLM watermarking deployment.
 ///
 /// The release, algorithm, PRF, key, and context settings must match generation.
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct VllmProfile {
     /// Inference engine and release.
     pub release: VllmRelease,

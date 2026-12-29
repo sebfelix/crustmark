@@ -3,8 +3,8 @@ mod tensorrt_llm;
 mod transformers;
 mod vllm;
 
+use crate::ConfigError;
 use crate::statistics::gamma_survival_integer_shape;
-use crate::{ConfigError, ConfigParameter};
 use crate::{Profile, ResolveError};
 use sglang::SglangDetector;
 use tensorrt_llm::TensorRtLlmDetector;
@@ -12,6 +12,11 @@ use transformers::TransformersDetector;
 use vllm::VllmDetector;
 
 /// Statistics and decision returned by a watermark detector.
+///
+/// Equality compares all fields, including algorithm-specific details.
+/// Floating-point fields use exact equality. When comparing results from
+/// different implementations, allow for rounding in scores and p-values.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Detection {
     /// Number of tokens scored after applying context and deduplication rules.
     pub num_scored_tokens: usize,
@@ -56,6 +61,7 @@ impl Detection {
 
 /// Algorithm-specific statistics returned in [`Detection::details`].
 #[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DetectionDetails {
     /// Greenlist membership statistics for Red-Green watermarking.
     #[non_exhaustive]
@@ -133,6 +139,9 @@ pub struct WatermarkDetector {
 impl WatermarkDetector {
     /// Build a detector from a supported profile with valid settings.
     ///
+    /// Validation checks compatibility first, then algorithm settings and
+    /// finally the decision threshold.
+    ///
     /// # Errors
     ///
     /// Returns [`BuildError::Resolve`] for an unsupported scheme or
@@ -142,6 +151,7 @@ impl WatermarkDetector {
     /// SGLang SynthID requires 1 to 64 distinct keys, `ngram_len` in `2..=17`
     /// and `context_history_size` in `1..=2048`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
+    /// Crustmark supports vLLM `context_width` values in `1..=256`.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     /// TensorRT-LLM requires `context_width` in `1..=64` and a positive or unlimited history.
     /// Transformers requires `0 < vocab_size < u32::MAX / 20`, a `greenlist_ratio`
@@ -170,7 +180,6 @@ impl WatermarkDetector {
             ),
         };
 
-        ConfigParameter::Threshold.validate_open_probability(threshold)?;
         Ok(Self { kind, threshold })
     }
 
@@ -259,7 +268,7 @@ impl WatermarkDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease};
+    use crate::{ConfigParameter, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease};
 
     fn dual_key_profile(
         alpha: f64,
@@ -357,24 +366,41 @@ mod tests {
     }
 
     #[test]
-    fn test_invalid_context_width() {
-        assert!(matches!(
-            create_gumbel_detector(true, 0.01, 0),
-            Err(BuildError::Config(ConfigError::Zero {
-                parameter: ConfigParameter::ContextWidth
-            }))
-        ));
+    fn vllm_checks_context_width_before_threshold() {
+        for width in [0, 257, usize::MAX] {
+            for threshold in [0.01, 0.0] {
+                let mut dual = dual_key_profile(0.5, width, true);
+                dual.threshold = threshold;
+                for result in [
+                    create_gumbel_detector(true, threshold, width),
+                    WatermarkDetector::from_profile(&Profile::Vllm(dual)),
+                ] {
+                    assert_eq!(
+                        result.err(),
+                        Some(BuildError::Config(ConfigError::OutOfRange {
+                            parameter: ConfigParameter::ContextWidth,
+                            min: 1,
+                            max: 256,
+                        })),
+                        "width={width}, threshold={threshold}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
-    fn dual_key_rejects_zero_context_width_during_construction() {
-        let profile = dual_key_profile(0.5, 0, true);
-        assert_eq!(
-            VllmDetector::from_profile(&profile).err(),
-            Some(BuildError::Config(ConfigError::Zero {
-                parameter: ConfigParameter::ContextWidth,
-            }))
-        );
+    fn both_vllm_schemes_score_at_the_context_width_limits() {
+        for width in [1, 256] {
+            let dual = Profile::Vllm(dual_key_profile(0.5, width, true));
+            for detector in [
+                create_gumbel_detector(true, 0.01, width).unwrap(),
+                WatermarkDetector::from_profile(&dual).unwrap(),
+            ] {
+                assert_eq!(detector.detect(&[]).num_scored_tokens, 0);
+                assert_eq!(detector.detect(&[7, 11]).num_scored_tokens, 2);
+            }
+        }
     }
 
     #[test]
@@ -417,15 +443,17 @@ mod tests {
             }),
         };
         let detection = Detection::new(evaluation, false);
-        let Some(DetectionDetails::RedGreen {
-            num_green_tokens,
-            green_fraction,
-        }) = detection.details
-        else {
-            panic!("Expected Red-Green statistics");
-        };
-        assert_eq!(num_green_tokens, 1);
-        assert_eq!(green_fraction, Some(0.25));
+        let mut copy = detection.clone();
+        assert_eq!(copy, detection);
+        assert_eq!(
+            copy.details,
+            Some(DetectionDetails::RedGreen {
+                num_green_tokens: 1,
+                green_fraction: Some(0.25),
+            })
+        );
+        copy.details = None;
+        assert_ne!(copy, detection);
     }
 
     #[test]
@@ -446,5 +474,8 @@ mod tests {
         let detector_2 = create_gumbel_detector(true, 0.7057587701966649, 2).unwrap();
         let detection_2 = detector_2.detect(&[7, 11, 13, 7, 11, 17]);
         assert!(detection_2.is_watermarked);
+        let mut expected = detection.clone();
+        expected.is_watermarked = true;
+        assert_eq!(detection_2, expected);
     }
 }

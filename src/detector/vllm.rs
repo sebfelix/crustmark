@@ -26,7 +26,7 @@ pub(super) enum VllmDetector {
 
 impl VllmDetector {
     /// Resolves the scheme, derives both scoring keys for dual-key profiles
-    /// and validates the algorithm settings. The parent detector checks the threshold.
+    /// and validates the algorithm settings before the decision threshold.
     pub(super) fn from_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
         let detector = match (profile.resolve()?, &profile.algorithm) {
             (
@@ -66,6 +66,7 @@ impl VllmDetector {
         };
 
         detector.validate()?;
+        ConfigParameter::Threshold.validate_open_probability(profile.threshold)?;
         Ok(detector)
     }
 

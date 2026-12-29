@@ -2,7 +2,9 @@ use super::Evaluation;
 use crate::context::TensorRtLlmContextPolicy;
 use crate::prf::tensorrt_llm::{context_seed, philox_uniform, secondary_key};
 use crate::statistics::gamma_survival_integer_shape;
-use crate::{BuildError, TensorRtLlmAlgorithm, TensorRtLlmProfile, TensorRtLlmSchemeId};
+use crate::{
+    BuildError, ConfigParameter, TensorRtLlmAlgorithm, TensorRtLlmProfile, TensorRtLlmSchemeId,
+};
 
 /// Scoring keys and validated context policy for TensorRT-LLM Gumbel detection.
 pub(super) struct TensorRtLlmDetector {
@@ -13,7 +15,7 @@ pub(super) struct TensorRtLlmDetector {
 
 impl TensorRtLlmDetector {
     /// Derives the secondary key for dual-key profiles and checks the context
-    /// width and history limit before the parent detector validates the threshold.
+    /// width and history limit before validating the decision threshold.
     pub(super) fn from_profile(profile: &TensorRtLlmProfile) -> Result<Self, BuildError> {
         let (TensorRtLlmAlgorithm::Gumbel {
             key,
@@ -44,6 +46,7 @@ impl TensorRtLlmDetector {
         };
 
         detector.context.validate()?;
+        ConfigParameter::Threshold.validate_open_probability(profile.threshold)?;
         Ok(detector)
     }
 

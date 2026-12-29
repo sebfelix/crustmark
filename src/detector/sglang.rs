@@ -28,8 +28,8 @@ pub(super) enum SglangDetector {
 }
 
 impl SglangDetector {
-    /// Resolves the scheme and validates its settings before the parent detector
-    /// checks the threshold. SynthID validates the keys while deriving the hash IV.
+    /// Resolves the scheme and validates its settings before the decision
+    /// threshold. SynthID validates the keys while deriving the hash IV.
     pub(super) fn from_profile(profile: &SglangProfile) -> Result<Self, BuildError> {
         let detector = match (profile.resolve()?, &profile.algorithm) {
             (
@@ -90,6 +90,7 @@ impl SglangDetector {
         };
 
         detector.validate()?;
+        ConfigParameter::Threshold.validate_open_probability(profile.threshold)?;
         Ok(detector)
     }
 
@@ -236,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn gumbel_checks_context_before_mixing_probability() {
+    fn gumbel_checks_context_before_mixing_probability_and_threshold() {
         for algorithm in [
             SglangAlgorithm::Gumbel {
                 prf: SglangPrf::MurmurHash3,
@@ -256,7 +257,7 @@ mod tests {
             let profile = SglangProfile {
                 release: SglangRelease::V1_0_1,
                 algorithm,
-                threshold: 0.01,
+                threshold: 0.0,
             };
             assert_eq!(
                 SglangDetector::from_profile(&profile).err(),
@@ -267,6 +268,26 @@ mod tests {
                 }))
             );
         }
+    }
+
+    #[test]
+    fn sglang_rejects_invalid_threshold_with_valid_settings() {
+        let profile = SglangProfile {
+            release: SglangRelease::V1_0_1,
+            algorithm: SglangAlgorithm::Gumbel {
+                prf: SglangPrf::MurmurHash3,
+                key: 42,
+                context_window: 2,
+                max_contexts: 4096,
+            },
+            threshold: f64::NAN,
+        };
+        assert_eq!(
+            SglangDetector::from_profile(&profile).err(),
+            Some(BuildError::Config(ConfigError::InvalidOpenProbability {
+                parameter: ConfigParameter::Threshold,
+            }))
+        );
     }
 
     fn sglang_dual_detector(mixing_probability: f64) -> Result<WatermarkDetector, BuildError> {
