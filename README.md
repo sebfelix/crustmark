@@ -14,6 +14,12 @@ Ranges include all stable patches within their bounds. Release candidates requir
 explicit support. The [compatibility matrix](docs/compatibility.md) lists the exact
 releases verified against upstream reference cases and the numerical tolerances used.
 
+Crustmark aims for semantic compatibility with upstream detectors. It follows
+each engine’s watermarking algorithm, statistical model and decision rules.
+For mathematically equivalent operations, Crustmark may use a more accurate or
+efficient numerical method. Small floating-point differences can affect a
+decision when the p-value is extremely close to the threshold.
+
 ## Cargo features
 
 Choose one dependency declaration for the `[dependencies]` section of your

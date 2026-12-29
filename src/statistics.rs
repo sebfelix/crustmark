@@ -1,30 +1,12 @@
-/// Upper-tail probability for a Gamma distribution with an integer shape and unit scale.
-pub(crate) fn gamma_survival_integer_shape(score: f64, shape: usize) -> f64 {
-    if shape == 0 || score <= 0.0 {
-        return 1.0;
-    }
-    let log_score = score.ln();
-    let mut log_term: f64 = 0.0;
-    let mut max_log_term: f64 = 0.0;
-    let mut log_terms = Vec::with_capacity(shape);
-    log_terms.push(log_term);
-    for index in 1..shape {
-        log_term += log_score - (index as f64).ln();
-        log_terms.push(log_term);
-        max_log_term = max_log_term.max(log_term);
-    }
-    let inner_sum: f64 = log_terms
-        .iter()
-        .map(|&term| (term - max_log_term).exp())
-        .sum();
-    let log_sum = max_log_term + inner_sum.ln();
-    1_f64.min((0_f64.min(-score + log_sum)).exp())
-}
-
+/// Upper-tail probability for a unit-scale Gamma distribution.
+///
+/// The regularized upper incomplete gamma function handles both integer and
+/// fractional shapes without accumulating one log term per scored token.
+/// An empty evaluation (zero shape) carries no evidence of a watermark.
 pub(crate) fn gamma_survival(score: f64, shape: f64) -> f64 {
     if shape == 0.0 || score <= 0.0 {
         return 1.0;
-    };
+    }
     spec_math::cephes64::igamc(shape, score)
 }
 
@@ -58,23 +40,40 @@ pub fn p_value_from_z_score(z_score: f64) -> f64 {
 }
 
 #[cfg(test)]
+#[path = "../tests/data/statistics.rs"]
+mod references;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[track_caller]
+    fn assert_tail(actual: f64, expected: f64, tolerance: f64) {
+        // Relative error keeps tiny tails meaningful and checks underflow to zero exactly.
+        assert!(
+            (0.0..=1.0).contains(&actual) && (actual - expected).abs() <= tolerance * expected,
+            "expected {expected:e}, got {actual:e}"
+        );
+    }
+
+    #[test]
+    fn gamma_matches_high_precision_references() {
+        for &(shape, score, expected) in references::GAMMA {
+            assert_tail(gamma_survival(score, shape), expected, 1e-12);
+        }
+    }
+
+    #[test]
+    fn binomial_matches_exact_counts() {
+        for &(trials, successes, expected) in references::BINOMIAL {
+            assert_tail(binomial_survival(successes, trials), expected, 1e-11);
+        }
+    }
+
     #[test]
     fn z_score_matches_standard_normal_upper_tail() {
-        // Relative tolerance keeps the far-tail case sensitive to cancellation.
-        for (z, expected) in [
-            (-1.0, 0.8413447460685429),
-            (1.0, 0.15865525393145707),
-            (3.0, 0.0013498980316300957),
-            (10.0, 7.61985302416047e-24),
-        ] {
-            let actual = p_value_from_z_score(z);
-            assert!(
-                (actual - expected).abs() <= 1e-12 * expected,
-                "z={z}: {actual}"
-            );
+        for &(z, expected) in references::NORMAL {
+            assert_tail(p_value_from_z_score(z), expected, 1e-12);
         }
     }
 
@@ -98,10 +97,9 @@ mod tests {
     }
 
     #[test]
-    fn test_gamma_survival_integer_shape() {
-        assert_eq!(gamma_survival_integer_shape(3.555, 0), 1.0);
-        assert_eq!(gamma_survival_integer_shape(-0.1, 5), 1.0);
-        let p_value = gamma_survival_integer_shape(3.6035536941461612, 5);
-        assert!((p_value - 0.7057587701966649).abs() < 1e-14);
+    fn gamma_returns_one_for_empty_or_nonpositive_inputs() {
+        for (score, shape) in [(3.555, 0.0), (-0.1, 5.0), (0.0, 5.0)] {
+            assert_eq!(gamma_survival(score, shape), 1.0);
+        }
     }
 }

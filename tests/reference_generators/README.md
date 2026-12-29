@@ -80,3 +80,15 @@ Omit `--output` to update the checked-in fixtures.
   reuses its paired token sequence. These cases exercise the detector without
   running model inference. For fixed token IDs the dual-key detector ignores
   `alpha`, as illustrated by the three `basic` variants.
+
+## Statistical references
+
+Run `uv run tests/reference_generators/generate_statistics.py` from the repository
+root to regenerate the [distribution tails](../data/statistics.rs). These
+engine-independent unit tests use Rust literals to preserve the exact floating-point
+inputs near decision thresholds. Run them with
+`cargo test --locked --no-default-features --lib statistics::`.
+
+The generator checks that 80 and 120 decimal digits of precision yield the same
+rounded Gamma and normal probabilities. For the fair binomial distribution it
+sums exact integer counts before dividing by the number of possible outcomes.
