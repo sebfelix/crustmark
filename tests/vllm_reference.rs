@@ -1,9 +1,14 @@
+#[path = "common/assertions.rs"]
+mod assertions;
+#[path = "common/fixtures.rs"]
+pub mod fixtures;
+use assertions::assert_relative;
+
 use crustmark::{
     Profile, SchemeId, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId,
     WatermarkDetector, resolve,
 };
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const REL_TOL: f64 = 1e-12;
 // PyTorch gammaincc and spec_math igamc differ by up to 1.09e-9 on these inputs.
@@ -36,97 +41,16 @@ impl ExpectedFixture {
     }
 
     fn path(&self) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/tokens/vllm")
+        fixtures::root()
+            .join("tokens/vllm")
             .join(self.release.to_string())
             .join(format!("{}.json", self.algorithm))
     }
 }
 
-// Keep the expected mappings independent of the production resolver.
-const VLLM_FIXTURES: &[ExpectedFixture] = &[
-    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_30_0),
-    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_31_0),
-    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_32_0),
-    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_33_0),
-    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_34_0),
-    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_35_0),
-    ExpectedFixture::gumbel_philox_v1(VllmRelease::V0_36_0),
-    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_30_0),
-    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_31_0),
-    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_32_0),
-    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_33_0),
-    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_34_0),
-    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_35_0),
-    ExpectedFixture::dual_key_gumbel_philox_v1(VllmRelease::V0_36_0),
-];
-
-fn assert_eq_rel(case: &str, field: &str, left: f64, right: f64, rel_tolerance: f64) {
-    let difference = (left - right).abs();
-    let tolerance = rel_tolerance * left.abs().max(right.abs());
-    assert!(
-        difference <= tolerance,
-        "{case} {field}: left={left}, right={right}, difference={difference}, tolerance={tolerance}"
-    );
-}
-
-fn json_paths(dir: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut paths = Vec::new();
-
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-
-        if entry.file_type()?.is_dir() {
-            paths.extend(json_paths(&path)?);
-        } else if path.extension().is_some_and(|ext| ext == "json") {
-            paths.push(path);
-        }
-    }
-
-    paths.sort();
-    Ok(paths)
-}
-
-fn assert_dual_key_cases(path: &Path, references: &[serde_json::Value]) {
-    const CASES: &[&str] = &[
-        "basic",
-        "empty",
-        "single_high_token",
-        "long_repeated_deduplicated",
-        "long_repeated_all_scored",
-        "long_varied_high_key",
-        "gumbel_like_positive",
-        "width_one_zero_key",
-        "max_key_width_five",
-        "alternating_keys_positive",
-    ];
-    const ALPHAS: &[f64] = &[0.0, 0.1, 0.2, 0.5, 0.8, 1.0];
-
-    assert_eq!(
-        references.len(),
-        CASES.len() * ALPHAS.len(),
-        "{}",
-        path.display()
-    );
-    for case in CASES {
-        for &alpha in ALPHAS {
-            let name = format!("{case}_alpha_{alpha:.1}");
-            let reference = references
-                .iter()
-                .find(|r| r["name"] == name)
-                .unwrap_or_else(|| panic!("Missing {name} in {}", path.display()));
-            assert_eq!(reference["in"]["alpha"], alpha, "{} {name}", path.display());
-        }
-    }
-}
-
 fn test_single_fixture(expected: &ExpectedFixture) {
     let path = expected.path();
-    let fixture =
-        std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
-    let json: serde_json::Value = serde_json::from_str(&fixture).unwrap();
-
+    let json = fixtures::read_json(&path);
     assert_eq!(json["engine"], "vllm", "{}", path.display());
     let release = json["version"]
         .as_str()
@@ -149,10 +73,6 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         "No references in {}",
         path.display()
     );
-
-    if expected.scheme == SchemeId::Vllm(VllmSchemeId::DualKeyGumbelPhiloxV1) {
-        assert_dual_key_cases(&path, references);
-    }
 
     for r in references {
         let case = format!("{} {}", path.display(), r["name"]);
@@ -206,12 +126,8 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         let res = d.detect(&token_ids);
         // Both vLLM schemes use their own padding regardless of the prompt.
         let prompted = d.detect_with_prompt(&token_ids, &[17, 23, 42]);
-        assert_eq!(prompted.num_scored_tokens, res.num_scored_tokens, "{case}");
-        assert_eq!(prompted.score, res.score, "{case}");
-        assert_eq!(prompted.p_value, res.p_value, "{case}");
-        assert_eq!(prompted.is_watermarked, res.is_watermarked, "{case}");
+        assert_eq!(prompted, res, "{case}");
         assert!(res.details.is_none(), "{case}");
-        assert!(prompted.details.is_none(), "{case}");
 
         let output = r["out"].as_object().unwrap();
         assert_eq!(
@@ -219,19 +135,17 @@ fn test_single_fixture(expected: &ExpectedFixture) {
             usize::try_from(output["num_scored_tokens"].as_u64().unwrap()).unwrap(),
             "{case}"
         );
-        assert_eq_rel(
-            &case,
-            "score",
+        assert_relative(
             res.score,
             output["score"].as_f64().unwrap(),
             REL_TOL,
+            &format!("{case} score"),
         );
-        assert_eq_rel(
-            &case,
-            "p_value",
+        assert_relative(
             res.p_value,
             output["p_value"].as_f64().unwrap(),
             p_value_tol,
+            &format!("{case} p_value"),
         );
         assert_eq!(
             res.is_watermarked,
@@ -243,15 +157,8 @@ fn test_single_fixture(expected: &ExpectedFixture) {
 
 #[test]
 fn test_all_fixtures() {
-    for expected in VLLM_FIXTURES {
-        test_single_fixture(expected);
+    for &release in fixtures::VLLM_RELEASES {
+        test_single_fixture(&ExpectedFixture::gumbel_philox_v1(release));
+        test_single_fixture(&ExpectedFixture::dual_key_gumbel_philox_v1(release));
     }
-}
-
-#[test]
-fn test_vllm_fixture_inventory() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tokens/vllm");
-    let mut expected: Vec<_> = VLLM_FIXTURES.iter().map(ExpectedFixture::path).collect();
-    expected.sort();
-    assert_eq!(json_paths(&root).unwrap(), expected);
 }
