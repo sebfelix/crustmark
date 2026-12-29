@@ -73,7 +73,7 @@ fn check(result: Detection, case: &Value) {
 
 #[test]
 fn token_cases_match_transformers_cpu() {
-    check_token_cases(fixture(TOKENS, "cpu"), TransformersPrf::TorchCpuMt19937, 26);
+    check_token_cases(fixture(TOKENS, "cpu"), TransformersPrf::TorchCpuMt19937, 30);
 }
 
 #[test]

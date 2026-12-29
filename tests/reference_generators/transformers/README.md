@@ -8,8 +8,11 @@ matrix tracks which releases the library supports.
 See [CUDA references](cuda_probe.md) for GPU measurements and cross-release
 detector replay. The steps below reproduce the CPU fixtures.
 
-- [Token references](../../fixtures/tokens/transformers/5.27.1/red_green.json) cover 13 cases each for
-  `lefthash` and `selfhash`. Six additional vectors record the seed and ordered greenlist
+- [Token references](../../fixtures/tokens/transformers/5.27.1/red_green.json) cover 15 cases each for
+  `lefthash` and `selfhash`. The two long cases repeat IDs 0 through 127
+  32 times. Deduplicating complete windows leaves 128 scored windows for
+  either scheme, compared with 4093 for LeftHash and 4094 for SelfHash
+  when counting every occurrence. Six additional vectors record the seed and ordered greenlist
   for a single window. For `selfhash` that window includes the candidate token.
 - [Text references](../../fixtures/text/transformers/5.27.1/red_green_qwen3_0_6b_generated.json)
   contain three greedy 96-token completions from [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca).
@@ -20,7 +23,7 @@ detector replay. The steps below reproduce the CPU fixtures.
 ## Run the Rust checks
 
 The default test suite checks the seeds, ordered greenlists and membership of
-every vocabulary entry in the six small vectors. It also scores all 32 token
+every vocabulary entry in the six small vectors. It also scores all 36 token
 sequences, including the saved Qwen completions, without downloading a model.
 The separate Hub test re-encodes each completion with the pinned tokenizer
 and checks the text detector against the same reference values.
@@ -56,7 +59,7 @@ environment and rerun `--check`. This replays the stored token IDs without gener
 ## Release comparison
 
 All eight releases below produced exactly the same six greenlist vectors and
-32 detector outputs on the recorded inputs with PyTorch 2.13.0+cpu. The fixtures
+36 detector outputs on the recorded inputs with PyTorch 2.13.0+cpu. The fixtures
 record the generation release, 5.27.1. CUDA uses a different permutation algorithm.
 
 | Transformers | Source commit |

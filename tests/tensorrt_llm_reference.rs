@@ -1,5 +1,7 @@
 #[path = "common/assertions.rs"]
 mod assertions;
+#[path = "common/token_ids.rs"]
+mod token_ids;
 use assertions::assert_relative;
 
 use crustmark::{
@@ -73,7 +75,7 @@ fn check_fixture(json: &str, name: &str, scheme: TensorRtLlmSchemeId, count: usi
         assert_eq!(profile.commit(), Some(data["commit"].as_str().unwrap()));
         assert_eq!(resolve(&profile), Ok(SchemeId::TensorRtLlm(scheme)));
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
-        let ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();
+        let ids = token_ids::token_ids(input, &label);
         let prompt: Option<Vec<u32>> = from_value(input["prompt_token_ids"].clone()).unwrap();
         let result = match prompt {
             None => detector.detect(&ids),
@@ -95,7 +97,7 @@ fn check_result(result: crustmark::Detection, expected: &Value, length: usize, l
 
 #[test]
 fn gumbel_matches_tensorrt_llm() {
-    check_fixture(SINGLE, "gumbel", TensorRtLlmSchemeId::GumbelPhiloxV1, 22);
+    check_fixture(SINGLE, "gumbel", TensorRtLlmSchemeId::GumbelPhiloxV1, 25);
 }
 
 #[test]
@@ -104,7 +106,7 @@ fn gumbel_dual_key_matches_tensorrt_llm() {
         DUAL,
         "gumbel_dual_key",
         TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1,
-        32,
+        35,
     );
 }
 

@@ -79,7 +79,7 @@ The [SGLang Gumbel tests](../tests/sglang_reference.rs) compare the count, score
 with the `combined` result of SGLang's `detect_tokens`. SGLang reports no threshold
 decision, so the tests derive it from the reference p-value using `p <= 0.01`.
 For `default_limit` (4096 contexts), the measured relative p-value differences
-were about `4.7e-12` for single-key and `7.4e-12` for dual-key across all four
+were about `3.52e-12` for single-key and `2.88e-12` for dual-key across all four
 releases. Only the p-value in this case allows a relative tolerance of `1e-11`.
 
 | Release | Algorithm | PRF | Scheme ID | SGLang commit | Reference fixture | Status |
@@ -156,8 +156,8 @@ describe reproduction and the seven additional Philox reference cases.
 
 | Release | Algorithm | PRF | Scheme ID | Reference fixture | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1.4.0rc7 | `gumbel` | `philox` | `TensorRtLlmSchemeId::GumbelPhiloxV1` | [22 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel.json) | Verified |
-| 1.4.0rc7 | `gumbel_dual_key` | `philox` | `TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1` | [32 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel_dual_key.json) | Verified |
+| 1.4.0rc7 | `gumbel` | `philox` | `TensorRtLlmSchemeId::GumbelPhiloxV1` | [25 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel.json) | Verified |
+| 1.4.0rc7 | `gumbel_dual_key` | `philox` | `TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1` | [35 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel_dual_key.json) | Verified |
 
 Without a prompt, scoring starts after `context_width` completion tokens.
 With a known prompt, the detector pads missing positions with `u32::MAX`.
@@ -222,7 +222,7 @@ their respective [token cases](../tests/fixtures/tokens/transformers/5.27.1/red_
 and [Qwen completions](../tests/fixtures/text/transformers/5.27.1/red_green_qwen3_0_6b_generated.json).
 The [Rust tests](../tests/transformers_reference.rs) use the shared 5.27.1
 fixtures. The [Python generator](../tests/reference_generators/transformers/README.md)
-replays all 32 detection cases and six seed and greenlist vectors against each release.
+replays all 36 detection cases and six seed and greenlist vectors against each release.
 
 | Release | Transformers commit | LeftHash | SelfHash |
 | --- | --- | --- | --- |

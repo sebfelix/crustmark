@@ -52,12 +52,15 @@ initializing the GPU runtime it supplies a standard Python logger and a
 Pydantic base class with the same extra-field policy as NVIDIA's
 `StrictBaseModel`. The detector and PRF run unmodified on CPU.
 
-Run from the repository root with Python 3.12. The reference run used NumPy
-2.3.5, Pydantic 2.14.4 and PyTorch 2.15.0. The width-64 cases intentionally
+Run from the repository root with Python 3.12. The latest reference run used NumPy
+2.3.5, Pydantic 2.14.4 and PyTorch 2.13.0+cpu. The command below disables
+optional NumPy CPU instructions on x86-64 to reproduce the original rounding
+of the dual-key wrong-key control. The width-64 cases intentionally
 trigger NVIDIA's warning about wide contexts.
 
 ```sh
-python tests/reference_generators/tensorrt_llm/generate_gumbel.py \
+NPY_DISABLE_CPU_FEATURES=AVX512F,AVX2,FMA3 \
+  python tests/reference_generators/tensorrt_llm/generate_gumbel.py \
   --cache target/tensorrt-source --output target/tensorrt-check
 diff -qr tests/fixtures/tokens/tensorrt_llm target/tensorrt-check
 ```
@@ -73,6 +76,10 @@ Omit `--output` to update the checked-in fixtures.
   positions used for detection. A null prompt skips the first `context_width`
   positions. An empty prompt allows padding from position zero. The `all`
   policy always excludes the first `context_width` positions.
+- As in the vLLM fixtures, `token_ids_range_end` represents consecutive IDs
+  starting at zero and excluding the end. An empty prompt ensures that all
+  1024 or 4096 tokens count. The `relaxed_threshold` control changes only
+  the cutoff from 0.01 to 0.75, reversing both decisions for the basic input.
 - Synthetic positive controls select the largest upstream uniform among
   128 candidate tokens at each step. A fixed schedule assigns the specified
   fraction `alpha` of draws to the secondary key. Each wrong-key control

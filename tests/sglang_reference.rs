@@ -88,8 +88,8 @@ fn check_case(release: SglangRelease, algorithm: &str, reference: &Value) {
         &format!("{case} score"),
     );
     let p = expected["p_value"].as_f64().unwrap();
-    // At 4096 contexts the integer gamma recurrence and SGLang's lgamma
-    // calculation accumulate different rounding errors.
+    // At 4096 contexts SGLang's lgamma calculation differs from igamc
+    // by up to 3.53e-12 on the recorded inputs.
     let tolerance = if name == "default_limit" {
         1e-11
     } else {

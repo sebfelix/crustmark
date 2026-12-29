@@ -2,6 +2,8 @@
 mod assertions;
 #[path = "common/fixtures.rs"]
 pub mod fixtures;
+#[path = "common/token_ids.rs"]
+mod token_ids;
 use assertions::assert_relative;
 
 use crustmark::{
@@ -123,16 +125,7 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         assert_eq!(resolve(&profile).unwrap(), expected.scheme, "{case}");
 
         let d = WatermarkDetector::from_profile(&profile).unwrap();
-        let token_ids: Vec<u32> = match (input.get("token_ids"), input.get("token_ids_range_end")) {
-            (Some(ids), None) => ids
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|v| u32::try_from(v.as_u64().unwrap()).unwrap())
-                .collect(),
-            (None, Some(end)) => (0..u32::try_from(end.as_u64().unwrap()).unwrap()).collect(),
-            _ => panic!("Expected exactly one token sequence in {case}"),
-        };
+        let token_ids = token_ids::token_ids(&r["in"], &case);
         let res = d.detect(&token_ids);
         // Both vLLM schemes use their own padding regardless of the prompt.
         let prompted = d.detect_with_prompt(&token_ids, &[17, 23, 42]);

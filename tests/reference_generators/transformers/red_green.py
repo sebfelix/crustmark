@@ -79,6 +79,8 @@ def token_cases():
             ("minimum_width_four", [3, 5, 7, 11, 13], dict(context_width=4)),
             ("repeated", repeated, dict(context_width=3)),
             ("unique", repeated, dict(context_width=3, ignore_repeated_ngrams=True)),
+            ("long_repeated", list(range(128)) * 32, dict(context_width=3)),
+            ("long_unique", list(range(128)) * 32, dict(context_width=3, ignore_repeated_ngrams=True)),
             ("zero_key", basic, dict(hashing_key=0)),
             ("wide_key", basic, dict(hashing_key=2**40 + 3, context_width=4)),
             ("fractional_size", basic, dict(vocab_size=129, greenlist_ratio=0.3)),
