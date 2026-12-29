@@ -1,8 +1,6 @@
 [workspace]
 languages = ["python"]
-alef_version = "1.4.0"
-# Alef matches unit variants such as DuplicateSynthIdKeys with an empty struct pattern.
-extra_clippy_allows = ["unneeded_struct_pattern"]
+alef_version = "1.5.0"
 
 [[crates]]
 name = "crustmark"
@@ -27,17 +25,6 @@ repository = "https://github.com/sebfelix/crustmark"
 
 [crates.exclude]
 types = ["TextDetector", "TextBuildError", "TokenizerSpec"]
-# The static Rust constructor shadows the Python rc property. The Python
-# Version constructor already accepts rc. Use release.parse() for text input.
-# Alef 1.4 emits FromStr calls without importing the trait in the wrapper.
-methods = [
-    "Version.rc",
-    "Version.from_str",
-    "SglangRelease.from_str",
-    "TensorRtLlmRelease.from_str",
-    "TransformersRelease.from_str",
-    "VllmRelease.from_str",
-]
 
 [crates.python]
 pip_name = "crustmark"
@@ -59,5 +46,13 @@ user_owned = [
     ".gitignore",
     "rust-toolchain.toml",
     "rustfmt.toml",
+    "crates/crustmark-py/src/transformers_cpu.rs",
     "packages/python/README.md",
 ]
+
+# Alef 1.5 omits unit variants on enums that also have payload variants.
+[crates.custom_modules]
+python = ["transformers_cpu"]
+
+[crates.custom_registrations.python]
+init_calls = ["transformers_cpu::register(m.py())?;"]

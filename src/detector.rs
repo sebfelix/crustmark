@@ -42,20 +42,6 @@ pub struct Detection {
 }
 
 impl Detection {
-    /// Returns the number of green tokens for Red-Green detection.
-    pub fn num_green_tokens(&self) -> Option<usize> {
-        let DetectionDetails::RedGreen {
-            num_green_tokens, ..
-        } = self.details.as_ref()?;
-        Some(*num_green_tokens)
-    }
-
-    /// Returns the fraction of green tokens for Red-Green detection when any tokens were scored.
-    pub fn green_fraction(&self) -> Option<f64> {
-        let DetectionDetails::RedGreen { green_fraction, .. } = self.details.as_ref()?;
-        *green_fraction
-    }
-
     /// Combines the evaluated statistics with the provider's threshold decision.
     fn new(evaluation: Evaluation, is_watermarked: bool) -> Self {
         Self {
@@ -73,6 +59,7 @@ impl Detection {
 #[derive(Clone)]
 pub enum DetectionDetails {
     /// Greenlist membership statistics for Red-Green watermarking.
+    #[non_exhaustive]
     RedGreen {
         /// Number of scored tokens that belonged to the greenlist at their position.
         num_green_tokens: usize,
@@ -431,8 +418,6 @@ mod tests {
             }),
         };
         let detection = Detection::new(evaluation, false);
-        assert_eq!(detection.num_green_tokens(), Some(1));
-        assert_eq!(detection.green_fraction(), Some(0.25));
         let Some(DetectionDetails::RedGreen {
             num_green_tokens,
             green_fraction,
@@ -455,8 +440,6 @@ mod tests {
 
         let empty_detection = detector.detect(&[]);
         assert_eq!(empty_detection.num_scored_tokens, 0);
-        assert_eq!(empty_detection.num_green_tokens(), None);
-        assert_eq!(empty_detection.green_fraction(), None);
         assert_eq!(empty_detection.score, 0.0);
         assert_eq!(empty_detection.p_value, 1.0);
         assert!(!empty_detection.is_watermarked);

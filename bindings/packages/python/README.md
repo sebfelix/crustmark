@@ -63,7 +63,7 @@ Gumbel use `cm.SglangAlgorithm.gumbel` with `key`. SynthID uses
 
 ## Transformers Red-Green
 
-Use the CPU permutation and the seeding scheme used for generation.
+Match the permutation and seeding scheme used for generation. This example uses CPU.
 Convert a Transformers z-score threshold to a p-value before building the profile.
 
 ```python
@@ -85,9 +85,17 @@ profile = cm.TransformersProfile(
 detector = cm.WatermarkDetector.from_profile(cm.Profile.from_transformers(profile))
 result = detector.detect([7, 11, 13, 7, 11, 17, 0, 127])
 assert result.num_scored_tokens == 7
-assert result.num_green_tokens() == 2
-assert result.green_fraction() == 2 / 7
+assert result.details.red_green["num_green_tokens"] == 2
+assert result.details.red_green["green_fraction"] == 2 / 7
 ```
+
+For PyTorch 2.13 CUDA generation, replace the CPU constant with
+`cm.TransformersPrf.torch_cuda_philox(thread_capacity=30_720)`, using the
+generating GPU's actual capacity. Round the maximum resident threads per
+streaming multiprocessor down to a multiple of 256, then multiply by the
+number of streaming multiprocessors. Replay runs on CPU without CUDA.
+The CPU constant is available at runtime even though the generated type
+stub currently omits it.
 
 ## TensorRT-LLM (WIP)
 
@@ -127,4 +135,5 @@ Transformers require a strictly smaller p-value.
 
 Gumbel keys must fit in unsigned 64-bit integers and token IDs in unsigned
 32-bit integers. Out-of-range integers raise `OverflowError`. PyO3 accepts
-Python booleans as integers. Algorithm representations show only the variant name.
+Python booleans as integers. Algorithm representations show only the variant name. Payload dictionaries
+can contain keys, so keep them out of logs.

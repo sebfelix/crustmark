@@ -49,11 +49,14 @@ fn tensorrt_llm_profile(algorithm: TensorRtLlmAlgorithm) -> Profile {
     })
 }
 
-fn transformers_profile(seeding_scheme: TransformersSeedingScheme) -> Profile {
+fn transformers_profile(
+    seeding_scheme: TransformersSeedingScheme,
+    prf: TransformersPrf,
+) -> Profile {
     Profile::Transformers(TransformersProfile {
         release: TransformersRelease::V5_27_1,
         algorithm: TransformersAlgorithm::RedGreen {
-            prf: TransformersPrf::TorchCpuMt19937,
+            prf,
             seeding_scheme,
             hashing_key: 15_485_863,
             vocab_size: 151_936,
@@ -138,11 +141,35 @@ fn bench_detection(c: &mut Criterion) {
         ),
         (
             "transformers_lefthash",
-            transformers_profile(TransformersSeedingScheme::LeftHash),
+            transformers_profile(
+                TransformersSeedingScheme::LeftHash,
+                TransformersPrf::TorchCpuMt19937,
+            ),
+        ),
+        (
+            "transformers_cuda_lefthash",
+            transformers_profile(
+                TransformersSeedingScheme::LeftHash,
+                TransformersPrf::TorchCudaPhilox {
+                    thread_capacity: 30_720,
+                },
+            ),
         ),
         (
             "transformers_selfhash",
-            transformers_profile(TransformersSeedingScheme::SelfHash),
+            transformers_profile(
+                TransformersSeedingScheme::SelfHash,
+                TransformersPrf::TorchCpuMt19937,
+            ),
+        ),
+        (
+            "transformers_cuda_selfhash",
+            transformers_profile(
+                TransformersSeedingScheme::SelfHash,
+                TransformersPrf::TorchCudaPhilox {
+                    thread_capacity: 30_720,
+                },
+            ),
         ),
     ];
     let mut group = c.benchmark_group("detection");

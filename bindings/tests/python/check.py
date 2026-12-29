@@ -49,7 +49,11 @@ def profile_for(fixture, options):
     elif engine == "transformers":
         release = cm.TransformersRelease.parse(version)
         threshold = cm.p_value_from_z_score(args.pop("z_threshold"))
-        args["prf"] = cm.TransformersPrf.TORCH_CPU_MT19937
+        if fixture["device"] == "cuda_replay":
+            args["prf"] = cm.TransformersPrf.torch_cuda_philox(fixture["thread_capacity"])
+        else:
+            CHECK.assertEqual(fixture["device"], "cpu")
+            args["prf"] = cm.TransformersPrf.TORCH_CPU_MT19937
         args["seeding_scheme"] = {
             "lefthash": cm.TransformersSeedingScheme.LEFT_HASH,
             "selfhash": cm.TransformersSeedingScheme.SELF_HASH,
@@ -92,9 +96,11 @@ def compare(detector, case, label):
     if "z_score" in output:
         expected = dict(output, score=output["z_score"])
         CHECK.assertIsInstance(result.details, cm.DetectionDetails)
-        CHECK.assertEqual(result.num_green_tokens(), output["num_green_tokens"], label)
+        details = result.details.red_green
+        CHECK.assertIsInstance(details, dict)
+        CHECK.assertEqual(details["num_green_tokens"], output["num_green_tokens"], label)
         CHECK.assertTrue(
-            math.isclose(result.green_fraction(), output["green_fraction"], rel_tol=1e-12), label
+            math.isclose(details["green_fraction"], output["green_fraction"], rel_tol=1e-12), label
         )
     elif "apply_mask" in output:
         expected = synthid_expected(options, output)
@@ -137,7 +143,7 @@ def check_backend():
         {
             ("vllm", "gumbel"): 63,
             ("vllm", "dual_key_gumbel"): 420,
-            ("transformers", "red_green"): 26,
+            ("transformers", "red_green"): 36,
             ("sglang", "gumbel"): 64,
             ("sglang", "dual_key_gumbel"): 80,
             ("sglang", "synthid"): 11,
@@ -148,6 +154,7 @@ def check_backend():
     qwen_count = check_qwen_tokens()
     check_boundaries()
     check_parsing()
+    check_cuda_capacity()
     print(f"{cm.__name__}: {sum(counts.values()) + qwen_count} reference cases and boundary checks passed")
 
 
@@ -163,8 +170,30 @@ def check_qwen_tokens():
     return len(fixture["references"])
 
 
+def check_cuda_capacity():
+    CHECK.assertIsNone(cm.TransformersPrf.TORCH_CPU_MT19937.torch_cuda_philox_payload)
+    fixture = json.loads((FIXTURES / "transformers/5.27.1/red_green_cuda.json").read_text())
+    options = dict(fixture["references"][0]["in"], vocab_size=151_936)
+    # The same two targets swap membership between the recorded GPUs.
+    for capacity, green, red in [(30_720, 151_437, 138_616), (73_728, 138_616, 151_437)]:
+        prf = cm.TransformersPrf.torch_cuda_philox(capacity)
+        CHECK.assertEqual(prf.torch_cuda_philox_payload, {"thread_capacity": capacity})
+        profile = profile_for(dict(fixture, thread_capacity=capacity), options)
+        detector = cm.WatermarkDetector.from_profile(profile)
+        for token, count in [(green, 1), (red, 0)]:
+            result = detector.detect([3, token])
+            CHECK.assertEqual(result.num_scored_tokens, 1)
+            CHECK.assertEqual(result.details.red_green["num_green_tokens"], count)
+    profile = profile_for(dict(fixture, thread_capacity=0), options)
+    with CHECK.assertRaises(cm.BuildConfigError):
+        cm.WatermarkDetector.from_profile(profile)
+
+
 def check_parsing():
+    CHECK.assertEqual(cm.Version.from_rc(1, 2, 42, 3).rc, 3)
+    CHECK.assertFalse(hasattr(cm.Version, "from_str"))
     for cls in (cm.VllmRelease, cm.SglangRelease, cm.TensorRtLlmRelease, cm.TransformersRelease):
+        CHECK.assertFalse(hasattr(cls, "from_str"))
         for value, error in (
             ("1.2", cm.InvalidFormatError),
             ("1.x.0", cm.InvalidNumberError),
@@ -257,8 +286,6 @@ def check_boundaries():
     detector = cm.WatermarkDetector.from_profile(cm.Profile.from_vllm(profile))
     result = detector.detect((7, 11))
     CHECK.assertIsNone(result.details)
-    CHECK.assertIsNone(result.num_green_tokens())
-    CHECK.assertIsNone(result.green_fraction())
     prompted = detector.detect_with_prompt([7, 11], [8])
     for field in ("num_scored_tokens", "score", "p_value", "is_watermarked"):
         CHECK.assertEqual(getattr(result, field), getattr(prompted, field))
