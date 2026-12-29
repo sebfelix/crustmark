@@ -1,6 +1,7 @@
 # Crustmark for Python
 
-Build and install a local wheel using the [workspace instructions](../../README.md).
+To build and install a local wheel, follow `bindings/README.md` in the
+[Crustmark repository](https://github.com/sebfelix/crustmark).
 Pass completion token IDs in generation order. Match the engine release,
 algorithm, keys and context settings used for generation.
 

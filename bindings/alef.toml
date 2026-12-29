@@ -29,6 +29,7 @@ types = ["TextDetector", "TextBuildError", "TokenizerSpec"]
 [crates.python]
 pip_name = "crustmark"
 module_name = "_crustmark"
+readme = "README.md"
 send_sync_types = ["WatermarkDetector"]
 release_gil = true
 

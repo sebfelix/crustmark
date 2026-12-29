@@ -4,6 +4,7 @@ import json
 import math
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from importlib.metadata import metadata
 from pathlib import Path
 from unittest import TestCase
 
@@ -11,6 +12,13 @@ import crustmark as cm
 
 FIXTURES = Path(__file__).resolve().parents[3] / "tests/fixtures/tokens"
 CHECK = TestCase()
+
+
+def check_wheel_metadata():
+    package = metadata("crustmark")
+    readme = Path(__file__).resolve().parents[2] / "packages/python/README.md"
+    CHECK.assertEqual(package["Description-Content-Type"].split(";")[0], "text/markdown")
+    CHECK.assertEqual(package["Description"].strip(), readme.read_text(encoding="utf-8").strip())
 
 
 def profile_for(fixture, options):
@@ -294,4 +302,5 @@ def check_boundaries():
 
 
 if __name__ == "__main__":
+    check_wheel_metadata()
     check_backend()
