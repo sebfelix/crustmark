@@ -30,11 +30,12 @@ fn check_result(scheme: SchemeId, result: &Detection, len: usize) {
             panic!("missing Red-Green statistics for {scheme:?}");
         };
         assert!(*num_green_tokens <= n, "{scheme:?}");
-        assert_eq!(
-            *green_fraction,
-            (n != 0).then(|| *num_green_tokens as f64 / n as f64),
-            "{scheme:?}"
-        );
+        let expected_fraction = if n == 0 {
+            None
+        } else {
+            Some(*num_green_tokens as f64 / n as f64)
+        };
+        assert_eq!(*green_fraction, expected_fraction, "{scheme:?}");
     } else {
         assert!(result.details.is_none(), "{scheme:?}");
     }
