@@ -271,7 +271,7 @@ impl std::fmt::Debug for TransformersAlgorithm {
 /// }
 /// # Ok::<(), crustmark::BuildError>(())
 /// ```
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TransformersProfile {
     /// Transformers release used for generation.
     pub release: TransformersRelease,

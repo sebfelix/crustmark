@@ -192,7 +192,7 @@ pub enum VllmSchemeId {
 /// Settings needed to match a vLLM watermarking deployment.
 ///
 /// The release, algorithm, PRF, key, and context settings must match generation.
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct VllmProfile {
     /// Inference engine and release.
     pub release: VllmRelease,

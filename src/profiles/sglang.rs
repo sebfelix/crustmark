@@ -207,7 +207,7 @@ pub enum SglangSchemeId {
 /// the first `context_window` generated tokens supply context only.
 /// SynthID starts with a zero-filled context, ignores the prompt, and
 /// checks for repeated contexts within a bounded history.
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SglangProfile {
     /// SGLang release used for generation.
     pub release: SglangRelease,
