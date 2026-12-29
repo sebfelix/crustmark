@@ -112,7 +112,7 @@ pub enum VllmAlgorithm {
         prf: VllmPrf,
         /// Watermark key used during generation.
         key: u64,
-        /// Number of preceding token IDs used as context. Must be positive.
+        /// Number of preceding token IDs used as context. Crustmark accepts `1..=256`.
         context_width: usize,
         /// Whether to score each distinct context only once.
         deduplicate_contexts: bool,
@@ -129,7 +129,7 @@ pub enum VllmAlgorithm {
         /// The vLLM detector defaults to 0.2 in 0.30.0–0.31.0 and 0.1 in
         /// 0.32.0–0.36.0. Crustmark requires an explicit value.
         alpha: f64,
-        /// Number of preceding token IDs used as context. Must be positive.
+        /// Number of preceding token IDs used as context. Crustmark accepts `1..=256`.
         context_width: usize,
         /// Whether to score each distinct context only once.
         deduplicate_contexts: bool,

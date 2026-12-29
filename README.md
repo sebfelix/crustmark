@@ -73,6 +73,9 @@ assert!((result.p_value - 0.5110813219010863).abs() < 1e-12);
 assert!(!result.is_watermarked);
 ```
 
+For both vLLM algorithms, match the generation `context_width`. Crustmark accepts
+[widths from 1 to 256](docs/compatibility.md#vllm).
+
 For vLLM dual-key Gumbel-max, pass the **master key** as `key`. Crustmark derives both keys internally.
 
 For single-key Gumbel-max, use `VllmAlgorithm::Gumbel`.

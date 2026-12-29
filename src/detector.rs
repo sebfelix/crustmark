@@ -151,6 +151,7 @@ impl WatermarkDetector {
     /// SGLang SynthID requires 1 to 64 distinct keys, `ngram_len` in `2..=17`
     /// and `context_history_size` in `1..=2048`.
     /// SGLang dual-key detection requires `mixing_probability` strictly between zero and one.
+    /// Crustmark supports vLLM `context_width` values in `1..=256`.
     /// vLLM dual-key Gumbel-max accepts `alpha` in `0.0..=1.0`, including both endpoints.
     /// TensorRT-LLM requires `context_width` in `1..=64` and a positive or unlimited history.
     /// Transformers requires `0 < vocab_size < u32::MAX / 20`, a `greenlist_ratio`
@@ -366,25 +367,40 @@ mod tests {
 
     #[test]
     fn vllm_checks_context_width_before_threshold() {
-        for threshold in [0.01, 0.0] {
-            assert!(matches!(
-                create_gumbel_detector(true, threshold, 0),
-                Err(BuildError::Config(ConfigError::Zero {
-                    parameter: ConfigParameter::ContextWidth
-                }))
-            ));
+        for width in [0, 257, usize::MAX] {
+            for threshold in [0.01, 0.0] {
+                let mut dual = dual_key_profile(0.5, width, true);
+                dual.threshold = threshold;
+                for result in [
+                    create_gumbel_detector(true, threshold, width),
+                    WatermarkDetector::from_profile(&Profile::Vllm(dual)),
+                ] {
+                    assert_eq!(
+                        result.err(),
+                        Some(BuildError::Config(ConfigError::OutOfRange {
+                            parameter: ConfigParameter::ContextWidth,
+                            min: 1,
+                            max: 256,
+                        })),
+                        "width={width}, threshold={threshold}"
+                    );
+                }
+            }
         }
     }
 
     #[test]
-    fn dual_key_rejects_zero_context_width_during_construction() {
-        let profile = dual_key_profile(0.5, 0, true);
-        assert_eq!(
-            VllmDetector::from_profile(&profile).err(),
-            Some(BuildError::Config(ConfigError::Zero {
-                parameter: ConfigParameter::ContextWidth,
-            }))
-        );
+    fn both_vllm_schemes_score_at_the_context_width_limits() {
+        for width in [1, 256] {
+            let dual = Profile::Vllm(dual_key_profile(0.5, width, true));
+            for detector in [
+                create_gumbel_detector(true, 0.01, width).unwrap(),
+                WatermarkDetector::from_profile(&dual).unwrap(),
+            ] {
+                assert_eq!(detector.detect(&[]).num_scored_tokens, 0);
+                assert_eq!(detector.detect(&[7, 11]).num_scored_tokens, 2);
+            }
+        }
     }
 
     #[test]

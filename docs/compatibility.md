@@ -23,6 +23,11 @@ patch's commit.
 The [vLLM tests](../tests/vllm_reference.rs) compare the detector output with the
 recorded token count, score, p-value and decision. Both algorithms ignore prompt IDs.
 
+Crustmark limits `context_width` to `1..=256` for both vLLM algorithms. This
+bounds the initial padding to 2 KiB and limits the work per scored token.
+The upper bound is specific to Crustmark. Detector construction rejects
+larger widths with `ConfigError::OutOfRange` before allocating the padding.
+
 For `dual_key_gumbel` with `alpha` outside the set {0, 0.5, 1}, vLLM uses PyTorch’s `gammaincc` and Crustmark uses `spec_math::cephes64::igamc`. On the recorded inputs the largest relative p-value difference was about `1.08e-9`. The test allows `2e-9` for these p-values only. A deployment threshold extremely close to a p-value may lead to different decisions.
 
 This matrix covers stable vLLM releases.

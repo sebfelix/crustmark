@@ -275,8 +275,10 @@ fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
 
     assert!(matches!(
         TextDetector::from_profile(&invalid_profile, tokenizer),
-        Err(BuildError::Config(ConfigError::Zero {
-            parameter: ConfigParameter::ContextWidth
+        Err(BuildError::Config(ConfigError::OutOfRange {
+            parameter: ConfigParameter::ContextWidth,
+            min: 1,
+            max: 256,
         }))
     ));
 }
@@ -312,8 +314,10 @@ fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
     assert!(matches!(
         TextDetector::from_spec(&Profile::Vllm(profile(42, 0, 0.01)), &spec),
         Err(TextBuildError::Detector(BuildError::Config(
-            ConfigError::Zero {
-                parameter: ConfigParameter::ContextWidth
+            ConfigError::OutOfRange {
+                parameter: ConfigParameter::ContextWidth,
+                min: 1,
+                max: 256,
             }
         )))
     ));
