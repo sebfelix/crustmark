@@ -58,23 +58,54 @@ pub fn p_value_from_z_score(z_score: f64) -> f64 {
 }
 
 #[cfg(test)]
+#[path = "../tests/data/statistics.rs"]
+mod references;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[track_caller]
+    fn assert_tail(actual: f64, expected: f64, tolerance: f64) {
+        // Relative error keeps tiny tails meaningful and checks underflow to zero exactly.
+        assert!(
+            (0.0..=1.0).contains(&actual) && (actual - expected).abs() <= tolerance * expected,
+            "expected {expected:e}, got {actual:e}"
+        );
+    }
+
+    #[test]
+    fn gamma_matches_high_precision_references() {
+        for &(shape, score, expected) in references::GAMMA {
+            assert_tail(gamma_survival(score, shape), expected, 1e-12);
+            if shape.fract() == 0.0 {
+                // Rounding accumulates in the integer recurrence on long sequences.
+                let tolerance = match shape as usize {
+                    ..=128 => 1e-12,
+                    129..=4096 => 1e-11,
+                    4097..=32768 => 1e-9,
+                    _ => 1e-7,
+                };
+                assert_tail(
+                    gamma_survival_integer_shape(score, shape as usize),
+                    expected,
+                    tolerance,
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn binomial_matches_exact_counts() {
+        for &(trials, successes, expected) in references::BINOMIAL {
+            assert_tail(binomial_survival(successes, trials), expected, 1e-11);
+        }
+    }
+
     #[test]
     fn z_score_matches_standard_normal_upper_tail() {
-        // Relative tolerance keeps the far-tail case sensitive to cancellation.
-        for (z, expected) in [
-            (-1.0, 0.8413447460685429),
-            (1.0, 0.15865525393145707),
-            (3.0, 0.0013498980316300957),
-            (10.0, 7.61985302416047e-24),
-        ] {
-            let actual = p_value_from_z_score(z);
-            assert!(
-                (actual - expected).abs() <= 1e-12 * expected,
-                "z={z}: {actual}"
-            );
+        for &(z, expected) in references::NORMAL {
+            assert_tail(p_value_from_z_score(z), expected, 1e-12);
         }
     }
 
@@ -98,10 +129,10 @@ mod tests {
     }
 
     #[test]
-    fn test_gamma_survival_integer_shape() {
-        assert_eq!(gamma_survival_integer_shape(3.555, 0), 1.0);
-        assert_eq!(gamma_survival_integer_shape(-0.1, 5), 1.0);
-        let p_value = gamma_survival_integer_shape(3.6035536941461612, 5);
-        assert!((p_value - 0.7057587701966649).abs() < 1e-14);
+    fn gamma_returns_one_for_empty_or_nonpositive_inputs() {
+        for (score, shape) in [(3.555, 0), (-0.1, 5), (0.0, 5)] {
+            assert_eq!(gamma_survival_integer_shape(score, shape), 1.0);
+            assert_eq!(gamma_survival(score, shape as f64), 1.0);
+        }
     }
 }
