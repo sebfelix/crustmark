@@ -1,30 +1,12 @@
-/// Upper-tail probability for a Gamma distribution with an integer shape and unit scale.
-pub(crate) fn gamma_survival_integer_shape(score: f64, shape: usize) -> f64 {
-    if shape == 0 || score <= 0.0 {
-        return 1.0;
-    }
-    let log_score = score.ln();
-    let mut log_term: f64 = 0.0;
-    let mut max_log_term: f64 = 0.0;
-    let mut log_terms = Vec::with_capacity(shape);
-    log_terms.push(log_term);
-    for index in 1..shape {
-        log_term += log_score - (index as f64).ln();
-        log_terms.push(log_term);
-        max_log_term = max_log_term.max(log_term);
-    }
-    let inner_sum: f64 = log_terms
-        .iter()
-        .map(|&term| (term - max_log_term).exp())
-        .sum();
-    let log_sum = max_log_term + inner_sum.ln();
-    1_f64.min((0_f64.min(-score + log_sum)).exp())
-}
-
+/// Upper-tail probability for a unit-scale Gamma distribution.
+///
+/// The regularized upper incomplete gamma function handles both integer and
+/// fractional shapes without accumulating one log term per scored token.
+/// An empty evaluation (zero shape) carries no evidence of a watermark.
 pub(crate) fn gamma_survival(score: f64, shape: f64) -> f64 {
     if shape == 0.0 || score <= 0.0 {
         return 1.0;
-    };
+    }
     spec_math::cephes64::igamc(shape, score)
 }
 
@@ -78,20 +60,6 @@ mod tests {
     fn gamma_matches_high_precision_references() {
         for &(shape, score, expected) in references::GAMMA {
             assert_tail(gamma_survival(score, shape), expected, 1e-12);
-            if shape.fract() == 0.0 {
-                // Rounding accumulates in the integer recurrence on long sequences.
-                let tolerance = match shape as usize {
-                    ..=128 => 1e-12,
-                    129..=4096 => 1e-11,
-                    4097..=32768 => 1e-9,
-                    _ => 1e-7,
-                };
-                assert_tail(
-                    gamma_survival_integer_shape(score, shape as usize),
-                    expected,
-                    tolerance,
-                );
-            }
         }
     }
 
@@ -130,9 +98,8 @@ mod tests {
 
     #[test]
     fn gamma_returns_one_for_empty_or_nonpositive_inputs() {
-        for (score, shape) in [(3.555, 0), (-0.1, 5), (0.0, 5)] {
-            assert_eq!(gamma_survival_integer_shape(score, shape), 1.0);
-            assert_eq!(gamma_survival(score, shape as f64), 1.0);
+        for (score, shape) in [(3.555, 0.0), (-0.1, 5.0), (0.0, 5.0)] {
+            assert_eq!(gamma_survival(score, shape), 1.0);
         }
     }
 }

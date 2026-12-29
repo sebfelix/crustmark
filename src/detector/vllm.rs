@@ -4,7 +4,7 @@ use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
 use crate::prf::vllm::philox_word;
-use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
+use crate::statistics::gamma_survival;
 use crate::{
     BuildError, ConfigError, ConfigParameter, ResolveError, VllmAlgorithm, VllmProfile,
     VllmSchemeId,
@@ -137,9 +137,5 @@ fn dual_key_p_value(alpha: f64, score: f64, num_scored_tokens: usize) -> f64 {
     let variance = (1.0 - alpha).powi(2) + alpha.powi(2);
     let scaled_score = score / variance;
     let shape = num_scored_tokens as f64 / variance;
-    if matches!(alpha, 0.0 | 0.5 | 1.0) {
-        gamma_survival_integer_shape(scaled_score, shape.round() as usize)
-    } else {
-        gamma_survival(scaled_score, shape)
-    }
+    gamma_survival(scaled_score, shape)
 }

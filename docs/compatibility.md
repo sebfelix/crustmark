@@ -18,6 +18,11 @@ Use `profile.commit()` to retrieve the recorded commit. A patch with no recorded
 commit returns `None` and retains its exact version. It never inherits another
 patch's commit.
 
+All Gumbel detectors use `spec_math::cephes64::igamc` to compute Gamma
+upper-tail probabilities for both integer and fractional shapes. This avoids
+summing a series of log terms for long sequences. Rounding can differ from
+upstream and affect decisions extremely close to a threshold.
+
 ## vLLM
 
 The [vLLM tests](../tests/vllm_reference.rs) compare the detector output with the
@@ -28,7 +33,9 @@ bounds the initial padding to 2 KiB and limits the work per scored token.
 The upper bound is specific to Crustmark. Detector construction rejects
 larger widths with `ConfigError::OutOfRange` before allocating the padding.
 
-For `dual_key_gumbel` with `alpha` outside the set {0, 0.5, 1}, vLLM uses PyTorch’s `gammaincc` and Crustmark uses `spec_math::cephes64::igamc`. On the recorded inputs the largest relative p-value difference was about `1.08e-9`. The test allows `2e-9` for these p-values only. A deployment threshold extremely close to a p-value may lead to different decisions.
+For `dual_key_gumbel` with `alpha` outside the set {0, 0.5, 1}, vLLM uses
+PyTorch’s `gammaincc`. On the recorded inputs the largest relative p-value
+difference was about `1.08e-9`. The test allows `2e-9` for these p-values only.
 
 This matrix covers stable vLLM releases.
 For each algorithm, all seven releases agree on the recorded inputs and share a scheme ID. Supply `alpha` explicitly for dual-key Gumbel. The vLLM detector default was `0.2` in 0.30.0 and 0.31.0 and changed to `0.1` in 0.32.0.

@@ -4,7 +4,7 @@ mod transformers;
 mod vllm;
 
 use crate::ConfigError;
-use crate::statistics::gamma_survival_integer_shape;
+use crate::statistics::gamma_survival;
 use crate::{Profile, ResolveError};
 use sglang::SglangDetector;
 use tensorrt_llm::TensorRtLlmDetector;
@@ -114,7 +114,7 @@ enum DetectorKind {
 
 /// Computes the upper-tail probability for a sum of unit-rate exponential scores.
 fn gumbel_result((count, score): (usize, f64)) -> Evaluation {
-    Evaluation::new(count, score, gamma_survival_integer_shape(score, count))
+    Evaluation::new(count, score, gamma_survival(score, count as f64))
 }
 
 fn accumulate_scores<C, T, F>(
@@ -421,7 +421,7 @@ mod tests {
         let output = detector.evaluate(&[7, 11, 13, 7, 11, 17], None);
         assert_eq!(output.num_scored_tokens, 5);
         assert_eq!(output.score, 3.6035536941461612);
-        assert_eq!(output.p_value, 0.7057587701966649);
+        assert!((output.p_value - 0.7057587701966649).abs() < 1e-14);
         assert!(output.details.is_none());
 
         let empty_output = detector.evaluate(&[], None);
@@ -462,7 +462,7 @@ mod tests {
         let detection = detector.detect(&[7, 11, 13, 7, 11, 17]);
         assert_eq!(detection.num_scored_tokens, 5);
         assert_eq!(detection.score, 3.6035536941461612);
-        assert_eq!(detection.p_value, 0.7057587701966649);
+        assert!((detection.p_value - 0.7057587701966649).abs() < 1e-14);
         assert!(!detection.is_watermarked);
 
         let empty_detection = detector.detect(&[]);
@@ -471,7 +471,7 @@ mod tests {
         assert_eq!(empty_detection.p_value, 1.0);
         assert!(!empty_detection.is_watermarked);
 
-        let detector_2 = create_gumbel_detector(true, 0.7057587701966649, 2).unwrap();
+        let detector_2 = create_gumbel_detector(true, detection.p_value, 2).unwrap();
         let detection_2 = detector_2.detect(&[7, 11, 13, 7, 11, 17]);
         assert!(detection_2.is_watermarked);
         let mut expected = detection.clone();
