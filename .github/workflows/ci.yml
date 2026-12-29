@@ -76,10 +76,29 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
+    env:
+      HF_HUB_CACHE: ${{ github.workspace }}/target/hf-hub
+      QWEN_REVISION: c1899de289a04d12100db370d81485cdf75e47ca
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v5
+        with:
+          path: ${{ env.HF_HUB_CACHE }}/models--Qwen--Qwen3-0.6B/snapshots/${{ env.QWEN_REVISION }}/tokenizer.json
+          key: qwen3-0.6b-tokenizer-${{ env.QWEN_REVISION }}
+      - name: Prepare and verify the pinned Qwen tokenizer
+        run: |
+          # hf-hub reads pinned snapshots directly. Retry transient HTTP errors
+          # on a cold cache without retrying failed test assertions.
+          file="$HF_HUB_CACHE/models--Qwen--Qwen3-0.6B/snapshots/$QWEN_REVISION/tokenizer.json"
+          if [[ ! -f "$file" ]]; then
+            curl --fail --location --silent --show-error --create-dirs \
+              --retry 4 --retry-max-time 360 --max-time 120 \
+              --output "$file" \
+              "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/$QWEN_REVISION/tokenizer.json"
+          fi
+          echo "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  $file" | sha256sum --check
       - run: cargo test --locked --test text_reference --test tensorrt_llm_reference --test transformers_reference -- --ignored
 
   packages:
