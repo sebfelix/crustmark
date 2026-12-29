@@ -41,14 +41,6 @@ fn text_detection_uses_content_tokens_without_added_special_tokens() {
 }
 
 #[cfg(feature = "text")]
-fn assert_same_detection(actual: &crustmark::Detection, expected: &crustmark::Detection) {
-    assert_eq!(actual.num_scored_tokens, expected.num_scored_tokens);
-    assert_eq!(actual.score, expected.score);
-    assert_eq!(actual.p_value, expected.p_value);
-    assert_eq!(actual.is_watermarked, expected.is_watermarked);
-}
-
-#[cfg(feature = "text")]
 #[test]
 fn text_detector_uses_the_supplied_detector_and_tokenizer() {
     let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
@@ -56,7 +48,7 @@ fn text_detector_uses_the_supplied_detector_and_tokenizer() {
     let expected = detector.detect(&[11, 7, 11]);
     let text = TextDetector::new(detector, tokenizer);
 
-    assert_same_detection(&text.detect_text("world hello world").unwrap(), &expected);
+    assert_eq!(text.detect_text("world hello world").unwrap(), expected);
 }
 
 #[cfg(feature = "text")]
@@ -81,17 +73,17 @@ fn sglang_tokenizes_prompt_and_completion_separately() {
         .detect_text_with_prompt("hello world", "world")
         .unwrap();
     assert_eq!(prompted.num_scored_tokens, 2);
-    assert_same_detection(&prompted, &tokens.detect_with_prompt(&[7, 11], &[11]));
+    assert_eq!(prompted, tokens.detect_with_prompt(&[7, 11], &[11]));
 
     let unprompted = text.detect_text("hello world").unwrap();
     assert_eq!(unprompted.num_scored_tokens, 0);
-    assert_same_detection(
-        &text.detect_text_with_prompt("hello world", "").unwrap(),
-        &unprompted,
+    assert_eq!(
+        text.detect_text_with_prompt("hello world", "").unwrap(),
+        unprompted,
     );
-    assert_same_detection(
-        &text.detect_text_with_prompt("", "hello world").unwrap(),
-        &tokens.detect(&[]),
+    assert_eq!(
+        text.detect_text_with_prompt("", "hello world").unwrap(),
+        tokens.detect(&[]),
     );
 }
 
@@ -113,11 +105,11 @@ fn vllm_text_scoring_ignores_prompt() {
         let profile = Profile::Vllm(settings);
         let tokenizer = tokenizers::from_str(include_str!("data/minimal_tokenizer.json")).unwrap();
         let detector = TextDetector::from_profile(&profile, tokenizer).unwrap();
-        assert_same_detection(
-            &detector
+        assert_eq!(
+            detector
                 .detect_text_with_prompt("hello world", "world")
                 .unwrap(),
-            &detector.detect_text("hello world").unwrap(),
+            detector.detect_text("hello world").unwrap(),
         );
     }
 }

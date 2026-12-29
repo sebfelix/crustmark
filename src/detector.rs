@@ -12,6 +12,11 @@ use transformers::TransformersDetector;
 use vllm::VllmDetector;
 
 /// Statistics and decision returned by a watermark detector.
+///
+/// Equality compares all fields, including algorithm-specific details.
+/// Floating-point fields use exact equality. When comparing results from
+/// different implementations, allow for rounding in scores and p-values.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Detection {
     /// Number of tokens scored after applying context and deduplication rules.
     pub num_scored_tokens: usize,
@@ -56,6 +61,7 @@ impl Detection {
 
 /// Algorithm-specific statistics returned in [`Detection::details`].
 #[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DetectionDetails {
     /// Greenlist membership statistics for Red-Green watermarking.
     #[non_exhaustive]
@@ -417,15 +423,17 @@ mod tests {
             }),
         };
         let detection = Detection::new(evaluation, false);
-        let Some(DetectionDetails::RedGreen {
-            num_green_tokens,
-            green_fraction,
-        }) = detection.details
-        else {
-            panic!("Expected Red-Green statistics");
-        };
-        assert_eq!(num_green_tokens, 1);
-        assert_eq!(green_fraction, Some(0.25));
+        let mut copy = detection.clone();
+        assert_eq!(copy, detection);
+        assert_eq!(
+            copy.details,
+            Some(DetectionDetails::RedGreen {
+                num_green_tokens: 1,
+                green_fraction: Some(0.25),
+            })
+        );
+        copy.details = None;
+        assert_ne!(copy, detection);
     }
 
     #[test]
@@ -446,5 +454,8 @@ mod tests {
         let detector_2 = create_gumbel_detector(true, 0.7057587701966649, 2).unwrap();
         let detection_2 = detector_2.detect(&[7, 11, 13, 7, 11, 17]);
         assert!(detection_2.is_watermarked);
+        let mut expected = detection.clone();
+        expected.is_watermarked = true;
+        assert_eq!(detection_2, expected);
     }
 }
