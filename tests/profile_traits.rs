@@ -1,12 +1,12 @@
-use std::collections::{HashMap, HashSet};
+#[path = "common/profiles.rs"]
+mod profiles;
 
 use crustmark::{
-    Profile, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
-    TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile,
-    TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm, TransformersPrf,
-    TransformersProfile, TransformersRelease, TransformersSeedingScheme, Version, VllmAlgorithm,
-    VllmPrf, VllmProfile, VllmRelease, VllmSchemeId, resolve,
+    Profile, SchemeId, SglangRelease, SglangSchemeId, TensorRtLlmRelease, TensorRtLlmSchemeId,
+    TransformersRelease, Version, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId,
+    resolve,
 };
+use std::collections::{HashMap, HashSet};
 
 #[test]
 fn parsed_releases_find_their_constants_in_hash_sets() {
@@ -59,11 +59,8 @@ fn scheme_keys_group_compatible_patches_and_distinguish_engines() {
     assert!(!counts.contains_key(&tensorrt));
 }
 
-fn check_key(make_profile: impl Fn(u64) -> Profile) {
-    // Change only one key. Both debug formats must hide the change.
-    let profile = make_profile(123_456_789);
-    let other = make_profile(987_654_321);
-    assert_eq!(profile.clone(), profile);
+fn check_key(profile: &Profile, other: &Profile) {
+    assert_eq!(profile, &profile.clone());
     assert_ne!(profile, other);
     for (first, second) in [
         (format!("{profile:?}"), format!("{other:?}")),
@@ -75,119 +72,20 @@ fn check_key(make_profile: impl Fn(u64) -> Profile) {
 }
 
 #[test]
-fn vllm_profiles_compare_and_redact_master_keys() {
-    let profile = |algorithm| {
-        Profile::Vllm(VllmProfile {
-            release: VllmRelease::V0_36_0,
-            algorithm,
-            threshold: 0.01,
-        })
-    };
-    check_key(|key| {
-        profile(VllmAlgorithm::Gumbel {
-            prf: VllmPrf::Philox,
-            key,
-            context_width: 2,
-            deduplicate_contexts: true,
-        })
-    });
-    check_key(|key| {
-        profile(VllmAlgorithm::DualKeyGumbel {
-            prf: VllmPrf::Philox,
-            key,
-            alpha: 0.1,
-            context_width: 2,
-            deduplicate_contexts: true,
-        })
-    });
-}
-
-#[test]
-fn sglang_profiles_compare_and_redact_each_key() {
-    let profile = |algorithm| {
-        Profile::Sglang(SglangProfile {
-            release: SglangRelease::V1_0_1,
-            algorithm,
-            threshold: 0.01,
-        })
-    };
-    check_key(|key| {
-        profile(SglangAlgorithm::Gumbel {
-            prf: SglangPrf::MurmurHash3,
-            key,
-            context_window: 2,
-            max_contexts: 4096,
-        })
-    });
-    let dual = |key_a, key_b| {
-        profile(SglangAlgorithm::DualKeyGumbel {
-            prf: SglangPrf::MurmurHash3,
-            key_a,
-            key_b,
-            mixing_probability: 0.5,
-            context_window: 2,
-            max_contexts: 4096,
-        })
-    };
-    check_key(|key| dual(key, 43));
-    check_key(|key| dual(42, key));
-    let synthid = |keys| {
-        profile(SglangAlgorithm::SynthId {
-            keys,
-            ngram_len: 3,
-            context_history_size: 4,
-            skip_first_ngram_calls: false,
-        })
-    };
-    check_key(|key| synthid(vec![-(key as i64), 43]));
-    check_key(|key| synthid(vec![-42, key as i64]));
-}
-
-#[test]
-fn tensorrt_llm_profiles_compare_and_redact_keys() {
-    let profile = |algorithm| {
-        Profile::TensorRtLlm(TensorRtLlmProfile {
-            release: TensorRtLlmRelease::V1_4_0_RC7,
-            algorithm,
-            threshold: 0.01,
-        })
-    };
-    check_key(|key| {
-        profile(TensorRtLlmAlgorithm::Gumbel {
-            prf: TensorRtLlmPrf::Philox,
-            key,
-            context_width: 2,
-            deduplicate_contexts: TensorRtLlmDeduplication::SingleTurn,
-            deduplicate_contexts_max_history: None,
-        })
-    });
-    check_key(|key| {
-        profile(TensorRtLlmAlgorithm::GumbelDualKey {
-            prf: TensorRtLlmPrf::Philox,
-            key,
-            context_width: 2,
-            deduplicate_contexts: TensorRtLlmDeduplication::SingleTurn,
-            deduplicate_contexts_max_history: None,
-        })
-    });
-}
-
-#[test]
-fn transformers_profiles_compare_and_redact_hashing_keys() {
-    check_key(|hashing_key| {
-        Profile::Transformers(TransformersProfile {
-            release: TransformersRelease::V5_27_1,
-            algorithm: TransformersAlgorithm::RedGreen {
-                prf: TransformersPrf::TorchCpuMt19937,
-                seeding_scheme: TransformersSeedingScheme::LeftHash,
-                hashing_key,
-                vocab_size: 128,
-                greenlist_ratio: 0.25,
-                context_width: 1,
-                ignore_repeated_ngrams: false,
-                bos_token_id: None,
-            },
-            threshold: 0.01,
-        })
-    });
+fn profiles_compare_and_redact_each_key() {
+    // Change one key at a time, including the second SGLang key or SynthID layer.
+    let originals = profiles::profiles(123_456_789, 987_654_321);
+    let primary = profiles::profiles(222_222_222, 987_654_321);
+    let secondary = profiles::profiles(123_456_789, 333_333_333);
+    for (i, profile) in originals.iter().enumerate() {
+        check_key(profile, &primary[i]);
+        if matches!(
+            resolve(profile).unwrap(),
+            SchemeId::Sglang(
+                SglangSchemeId::DualKeyGumbelMurmurHash3V1 | SglangSchemeId::SynthIdV1
+            )
+        ) {
+            check_key(profile, &secondary[i]);
+        }
+    }
 }

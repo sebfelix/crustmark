@@ -1,3 +1,7 @@
+#[path = "common/assertions.rs"]
+mod assertions;
+use assertions::assert_relative;
+
 use crustmark::{
     BuildError, ConfigError, ConfigParameter, Profile, ResolveError, SchemeId,
     TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile,
@@ -85,10 +89,7 @@ fn check_result(result: crustmark::Detection, expected: &Value, length: usize, l
     assert_eq!(result.is_watermarked, expected["is_watermarked"], "{label}");
     for (field, actual) in [("score", result.score), ("p_value", result.p_value)] {
         let reference = expected[field].as_f64().unwrap();
-        assert!(
-            (actual - reference).abs() <= 1e-12 * reference.abs(),
-            "{label} {field}: expected {reference}, got {actual}"
-        );
+        assert_relative(actual, reference, 1e-12, &format!("{label} {field}"));
     }
 }
 

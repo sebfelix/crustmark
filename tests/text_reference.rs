@@ -1,3 +1,7 @@
+#[path = "common/assertions.rs"]
+mod assertions;
+use assertions::assert_relative;
+
 use crustmark::{Profile, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, WatermarkDetector};
 
 #[cfg(feature = "text")]
@@ -33,8 +37,8 @@ fn text_detection_uses_content_tokens_without_added_special_tokens() {
 
     // vLLM 0.35.0 GumbelWatermarkDetector reference for token IDs [7, 11].
     assert_eq!(result.num_scored_tokens, 2);
-    assert_eq_rel(result.score, 0.7821685146733814, 1e-12);
-    assert_eq_rel(result.p_value, 0.8151870970268346, 1e-12);
+    assert_relative(result.score, 0.7821685146733814, 1e-12, "score");
+    assert_relative(result.p_value, 0.8151870970268346, 1e-12, "p_value");
     assert!(!result.is_watermarked);
 
     assert_eq!(detector.token_ids("hello world").unwrap(), [7, 11]);
@@ -114,6 +118,7 @@ fn vllm_text_scoring_ignores_prompt() {
     }
 }
 
+const GUMBEL_TEXT: &str = include_str!("fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b.json");
 const GUMBEL_GENERATED: &str =
     include_str!("fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b_generated.json");
 
@@ -143,14 +148,6 @@ fn reference_profile(fixture: &serde_json::Value, input: &serde_json::Value) -> 
     }
 }
 
-fn assert_eq_rel(actual: f64, expected: f64, rel_tol: f64) {
-    let tolerance = rel_tol * actual.abs().max(expected.abs());
-    assert!(
-        (actual - expected).abs() <= tolerance,
-        "actual={actual}, expected={expected}, tolerance={tolerance}"
-    );
-}
-
 fn assert_detection(
     result: &crustmark::Detection,
     output: &serde_json::Value,
@@ -160,18 +157,35 @@ fn assert_detection(
         result.num_scored_tokens,
         output["num_scored_tokens"].as_u64().unwrap() as usize
     );
-    assert_eq_rel(result.score, output["score"].as_f64().unwrap(), 1e-12);
+    assert_relative(
+        result.score,
+        output["score"].as_f64().unwrap(),
+        1e-12,
+        "score",
+    );
     let expected = output["p_value"].as_f64().unwrap();
     // Match the general Gamma tolerance used by the token fixtures.
     let tolerance = match profile.algorithm {
         VllmAlgorithm::DualKeyGumbel { alpha, .. } if !matches!(alpha, 0.0 | 0.5 | 1.0) => 2e-9,
         _ => 1e-12,
     };
-    assert_eq_rel(result.p_value, expected, tolerance);
+    assert_relative(result.p_value, expected, tolerance, "p_value");
     assert_eq!(
         result.is_watermarked,
         output["is_watermarked"].as_bool().unwrap()
     );
+}
+
+#[test]
+fn vllm_text_references_match_recorded_tokens_without_the_hub() {
+    let fixture: serde_json::Value = serde_json::from_str(GUMBEL_TEXT).unwrap();
+    for case in fixture["references"].as_array().unwrap() {
+        let input = &case["in"];
+        let settings = reference_profile(&fixture, input);
+        let detector = WatermarkDetector::from_profile(&Profile::Vllm(settings.clone())).unwrap();
+        let tokens: Vec<u32> = serde_json::from_value(input["token_ids"].clone()).unwrap();
+        assert_detection(&detector.detect(&tokens), &case["out"], &settings);
+    }
 }
 
 fn check_generated(fixture: &serde_json::Value, marked: bool) {
@@ -327,12 +341,8 @@ fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
 #[test]
 #[ignore = "downloads a pinned tokenizer from the Hugging Face Hub"]
 fn pinned_qwen_text_matches_vllm_0_35_0() {
-    let fixtures: [serde_json::Value; 3] = [
-        include_str!("fixtures/text/vllm/0.35.0/gumbel_qwen3_0_6b.json"),
-        GUMBEL_GENERATED,
-        DUAL_KEY_GENERATED,
-    ]
-    .map(|json| serde_json::from_str(json).unwrap());
+    let fixtures: [serde_json::Value; 3] = [GUMBEL_TEXT, GUMBEL_GENERATED, DUAL_KEY_GENERATED]
+        .map(|json| serde_json::from_str(json).unwrap());
 
     let spec = TokenizerSpec {
         repo_id: fixtures[0]["tokenizer"]["repo_id"].as_str().unwrap().into(),
@@ -382,7 +392,7 @@ fn pinned_qwen_text_matches_vllm_0_35_0() {
 }
 
 mod sglang_generated {
-    use super::assert_eq_rel;
+    use super::assert_relative;
     use crustmark::{
         Detection, Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
         WatermarkDetector,
@@ -444,8 +454,18 @@ mod sglang_generated {
 
     fn assert_result(result: Detection, expected: &Value, marked: bool) {
         assert_eq!(expected["num_scored_tokens"], result.num_scored_tokens);
-        assert_eq_rel(result.score, expected["score"].as_f64().unwrap(), 1e-12);
-        assert_eq_rel(result.p_value, expected["p_value"].as_f64().unwrap(), 1e-12);
+        assert_relative(
+            result.score,
+            expected["score"].as_f64().unwrap(),
+            1e-12,
+            "score",
+        );
+        assert_relative(
+            result.p_value,
+            expected["p_value"].as_f64().unwrap(),
+            1e-12,
+            "p_value",
+        );
         assert_eq!(expected["is_watermarked"], marked);
         assert_eq!(result.is_watermarked, marked);
     }

@@ -1,18 +1,16 @@
+#[path = "common/assertions.rs"]
+mod assertions;
+#[path = "common/fixtures.rs"]
+pub mod fixtures;
+use assertions::assert_relative;
+
 use crustmark::{
     Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, WatermarkDetector,
 };
 use serde_json::Value;
-use std::path::Path;
 
 // SGLang reports a p-value. The decision threshold belongs to the crustmark profile.
 const THRESHOLD: f64 = 0.01;
-
-fn assert_relative(actual: f64, expected: f64, tolerance: f64, label: &str) {
-    assert!(
-        (actual - expected).abs() <= expected.abs() * tolerance,
-        "{label}: expected {expected}, got {actual}"
-    );
-}
 
 #[test]
 fn gumbel_matches_sglang_detect_tokens() {
@@ -25,16 +23,9 @@ fn dual_key_gumbel_matches_sglang_detect_tokens() {
 }
 
 fn check_fixtures(algorithm: &str, count: usize) {
-    for release in [
-        SglangRelease::V0_5_22,
-        SglangRelease::V0_5_23,
-        SglangRelease::V1_0_0,
-        SglangRelease::V1_0_1,
-    ] {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "tests/fixtures/tokens/sglang/{release}/{algorithm}.json"
-        ));
-        let fixture: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    for &release in fixtures::SGLANG_RELEASES {
+        let path = fixtures::root().join(format!("tokens/sglang/{release}/{algorithm}.json"));
+        let fixture = fixtures::read_json(&path);
         assert_eq!(fixture["engine"], "sglang");
         assert_eq!(fixture["version"], release.to_string());
         assert_eq!(fixture["commit"], release.commit().unwrap());

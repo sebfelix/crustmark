@@ -1,3 +1,7 @@
+#[path = "common/assertions.rs"]
+mod assertions;
+use assertions::assert_relative;
+
 use crustmark::{
     Detection, DetectionDetails, Profile, TransformersAlgorithm, TransformersPrf,
     TransformersProfile, TransformersRelease, WatermarkDetector, p_value_from_z_score,
@@ -63,10 +67,7 @@ fn check(result: Detection, case: &Value) {
         ("p_value", result.p_value),
     ] {
         let reference = expected[field].as_f64().unwrap();
-        assert!(
-            (actual - reference).abs() <= 1e-12 * reference.abs(),
-            "{name}: {field} expected {reference:e}, got {actual:e}"
-        );
+        assert_relative(actual, reference, 1e-12, &format!("{name} {field}"));
     }
 }
 

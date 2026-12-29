@@ -6,12 +6,21 @@ The Rust test suite reads the checked-in JSON files without running Python.
 
 - [Token fixtures](../fixtures/tokens/) contain fixed token IDs and expected results
   or intermediate values. The [vLLM](../vllm_reference.rs),
-  [SGLang](../sglang_reference.rs) and [TensorRT-LLM](../tensorrt_llm_reference.rs)
+  [SGLang](../sglang_reference.rs), [TensorRT-LLM](../tensorrt_llm_reference.rs)
+  and [Transformers](../transformers_reference.rs)
   tests check them against the Rust detectors.
 - [Text fixtures](../fixtures/text/) contain generated completions, token IDs,
   tokenizer revisions and generation settings. The [text tests](../text_reference.rs)
-  cover vLLM and SGLang. The [TensorRT-LLM tests](../tensorrt_llm_reference.rs)
-  also check re-encoding with the pinned tokenizer.
+  cover vLLM and SGLang. TensorRT-LLM and Transformers use their respective
+  reference tests. All four suites score recorded IDs offline and use separate
+  Hub tests to check re-encoding with the pinned tokenizer.
+
+When adding a fixture, register its reference test and update the
+[inventory](../fixture_inventory.rs). The vLLM and SGLang Gumbel suites share
+[release lists](../common/fixtures.rs) with the inventory. Update the
+[required case names](../common/cases.rs) when changing a suite's controls.
+Run `cargo test --locked --no-default-features --test fixture_inventory`
+to check paths, release metadata and case coverage without a tokenizer.
 
 | Generator | Inputs and outputs | Runtime |
 | --- | --- | --- |
