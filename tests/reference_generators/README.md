@@ -26,7 +26,7 @@ to check paths, release metadata and case coverage without a tokenizer.
 | --- | --- | --- |
 | [Transformers Red-Green](transformers/README.md) | Generate CPU token and Qwen references or replay both across releases | CPU, Transformers, PyTorch, model weights only for text generation |
 | [Transformers CUDA](transformers/cuda_probe.md) | Record CUDA permutations and greenlists, replay the detector across releases | NVIDIA GPU to record, CPU for replay |
-| [vLLM dual-key](vllm/generate_dual_key.py) | Checks an existing `gumbel.json` and writes `dual_key_gumbel.json` for six alpha values | CPU, vLLM detector |
+| [vLLM Gumbel](vllm/generate_gumbel.py) | Generates single-key and dual-key fixtures for a pinned release across six dual-key weights | CPU, vLLM detector |
 | [SGLang Gumbel](sglang/generate_gumbel.py) | Creates both Gumbel token fixtures for each pinned release | CPU, msgspec |
 | [SGLang SynthID](sglang/generate_synthid.py) | Records per-token hashes, g-values and the scoring mask | CPU, PyTorch |
 | [TensorRT-LLM Gumbel](tensorrt_llm/generate_gumbel.py) | Records Philox intermediates and both Gumbel detector outputs | CPU, NumPy, Pydantic, PyTorch |
@@ -34,9 +34,8 @@ to check paths, release metadata and case coverage without a tokenizer.
 | [vLLM text](vllm/generate_text.py) | Generates one marked or unmarked Qwen reference per invocation | vLLM, model weights |
 | [SGLang text](sglang/generate_text.py) | Generates a marked and an unmarked Qwen reference per algorithm, with a wrong-key check | SGLang, CUDA, model weights |
 
-The original vLLM single-key token fixtures are inputs to the dual-key generator.
-The [vLLM token notes](../fixtures/tokens/vllm/README.md) show how to reproduce an
-individual result. For SGLang token fixtures see the
+The [vLLM token notes](../fixtures/tokens/vllm/README.md) show how to reproduce
+both fixtures or an individual result. For SGLang token fixtures see the
 [compatibility matrix](../../docs/compatibility.md#reproduce-the-sglang-fixtures).
 
 For model revisions, prompts and reproduction commands see the
@@ -53,12 +52,15 @@ initializing the GPU runtime it supplies a standard Python logger and a
 Pydantic base class with the same extra-field policy as NVIDIA's
 `StrictBaseModel`. The detector and PRF run unmodified on CPU.
 
-Run from the repository root with Python 3.12. The reference run used NumPy
-2.3.5, Pydantic 2.14.4 and PyTorch 2.15.0. The width-64 cases intentionally
+Run from the repository root with Python 3.12. The latest reference run used NumPy
+2.3.5, Pydantic 2.14.4 and PyTorch 2.13.0+cpu. The command below disables
+optional NumPy CPU instructions on x86-64 to reproduce the original rounding
+of the dual-key wrong-key control. The width-64 cases intentionally
 trigger NVIDIA's warning about wide contexts.
 
 ```sh
-python tests/reference_generators/tensorrt_llm/generate_gumbel.py \
+NPY_DISABLE_CPU_FEATURES=AVX512F,AVX2,FMA3 \
+  python tests/reference_generators/tensorrt_llm/generate_gumbel.py \
   --cache target/tensorrt-source --output target/tensorrt-check
 diff -qr tests/fixtures/tokens/tensorrt_llm target/tensorrt-check
 ```
@@ -74,6 +76,10 @@ Omit `--output` to update the checked-in fixtures.
   positions used for detection. A null prompt skips the first `context_width`
   positions. An empty prompt allows padding from position zero. The `all`
   policy always excludes the first `context_width` positions.
+- As in the vLLM fixtures, `token_ids_range_end` represents consecutive IDs
+  starting at zero and excluding the end. An empty prompt ensures that all
+  1024 or 4096 tokens count. The `relaxed_threshold` control changes only
+  the cutoff from 0.01 to 0.75, reversing both decisions for the basic input.
 - Synthetic positive controls select the largest upstream uniform among
   128 candidate tokens at each step. A fixed schedule assigns the specified
   fraction `alpha` of draws to the secondary key. Each wrong-key control

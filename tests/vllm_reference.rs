@@ -2,6 +2,8 @@
 mod assertions;
 #[path = "common/fixtures.rs"]
 pub mod fixtures;
+#[path = "common/token_ids.rs"]
+mod token_ids;
 use assertions::assert_relative;
 
 use crustmark::{
@@ -11,6 +13,9 @@ use crustmark::{
 use std::path::PathBuf;
 
 const REL_TOL: f64 = 1e-12;
+// vLLM sums log terms for integer shapes. At 4096 tokens the largest
+// relative difference from its recorded p-value is about 3.26e-11.
+const LONG_INTEGER_GAMMA_REL_TOL: f64 = 5e-11;
 // PyTorch gammaincc and spec_math igamc differ by up to 1.09e-9 on these inputs.
 const GENERAL_GAMMA_REL_TOL: f64 = 2e-9;
 
@@ -102,10 +107,13 @@ fn test_single_fixture(expected: &ExpectedFixture) {
             },
             name => panic!("Unknown algorithm {name} in {case}"),
         };
+        let output = r["out"].as_object().unwrap();
+        let count = usize::try_from(output["num_scored_tokens"].as_u64().unwrap()).unwrap();
         let p_value_tol = match algorithm {
             VllmAlgorithm::DualKeyGumbel { alpha, .. } if !matches!(alpha, 0.0 | 0.5 | 1.0) => {
                 GENERAL_GAMMA_REL_TOL
             }
+            _ if count >= 1024 => LONG_INTEGER_GAMMA_REL_TOL,
             _ => REL_TOL,
         };
 
@@ -117,24 +125,14 @@ fn test_single_fixture(expected: &ExpectedFixture) {
         assert_eq!(resolve(&profile).unwrap(), expected.scheme, "{case}");
 
         let d = WatermarkDetector::from_profile(&profile).unwrap();
-        let token_ids = input["token_ids"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| u32::try_from(v.as_u64().unwrap()).unwrap())
-            .collect::<Vec<u32>>();
+        let token_ids = token_ids::token_ids(&r["in"], &case);
         let res = d.detect(&token_ids);
         // Both vLLM schemes use their own padding regardless of the prompt.
         let prompted = d.detect_with_prompt(&token_ids, &[17, 23, 42]);
         assert_eq!(prompted, res, "{case}");
         assert!(res.details.is_none(), "{case}");
 
-        let output = r["out"].as_object().unwrap();
-        assert_eq!(
-            res.num_scored_tokens,
-            usize::try_from(output["num_scored_tokens"].as_u64().unwrap()).unwrap(),
-            "{case}"
-        );
+        assert_eq!(res.num_scored_tokens, count, "{case}");
         assert_relative(
             res.score,
             output["score"].as_f64().unwrap(),

@@ -156,6 +156,91 @@
         "num_scored_tokens": 12,
         "is_watermarked": false
       }
+    },
+    {
+      "name": "wrong_key",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "token_ids": [20, 1, 13, 39, 56, 45, 45, 62, 13, 29, 51, 27, 2, 4, 55, 0, 31, 5, 26, 39, 62, 10, 38, 40, 36, 32, 53, 6, 53, 6, 18, 7, 42, 56, 31, 39, 37, 9, 55, 15],
+        "p_value_threshold": 0.01
+      },
+      "out": {
+        "score": 40.18029996402426,
+        "p_value": 0.4676488204468387,
+        "num_scored_tokens": 40,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "relaxed_threshold",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "p_value_threshold": 0.75
+      },
+      "out": {
+        "score": 3.6035536941461612,
+        "p_value": 0.7057587701966649,
+        "num_scored_tokens": 5,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "max_context_width",
+      "in": {
+        "prf": "philox",
+        "key": 9223372036854775808,
+        "deduplicate_contexts": true,
+        "context_width": 256,
+        "p_value_threshold": 0.01,
+        "token_ids_range_end": 260
+      },
+      "out": {
+        "score": 271.1802096815893,
+        "p_value": 0.24063167230205207,
+        "num_scored_tokens": 260,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1038.2369994196652,
+        "p_value": 0.3251786785399966,
+        "num_scored_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": false,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4066.146672125321,
+        "p_value": 0.6780973021504281,
+        "num_scored_tokens": 4096,
+        "is_watermarked": false
+      }
     }
   ]
 }

@@ -26,6 +26,27 @@
       }
     },
     {
+      "name": "relaxed_threshold",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "context_width": 2,
+        "deduplicate_contexts": "single_turn",
+        "deduplicate_contexts_max_history": 8192,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "prompt_token_ids": null,
+        "p_value_threshold": 0.75,
+        "alpha": 0.1
+      },
+      "out": {
+        "score": 3.6911149579543507,
+        "p_value": 0.5738796435271054,
+        "num_scored": 3,
+        "num_tokens": 6,
+        "is_watermarked": true
+      }
+    },
+    {
       "name": "empty",
       "in": {
         "prf": "philox",
@@ -421,6 +442,48 @@
         "p_value": 1.0,
         "num_scored": 6,
         "num_tokens": 70,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "context_width": 2,
+        "deduplicate_contexts": "single_turn",
+        "deduplicate_contexts_max_history": 8192,
+        "prompt_token_ids": [],
+        "p_value_threshold": 0.01,
+        "alpha": 0.1,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1059.3375050010254,
+        "p_value": 0.12079500070959975,
+        "num_scored": 1024,
+        "num_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "context_width": 2,
+        "deduplicate_contexts": "none",
+        "deduplicate_contexts_max_history": 8192,
+        "prompt_token_ids": [],
+        "p_value_threshold": 0.01,
+        "alpha": 0.1,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4099.621463559675,
+        "p_value": 0.9333086245894349,
+        "num_scored": 4096,
+        "num_tokens": 4096,
         "is_watermarked": false
       }
     },

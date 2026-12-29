@@ -33,6 +33,11 @@ bounds the initial padding to 2 KiB and limits the work per scored token.
 The upper bound is specific to Crustmark. Detector construction rejects
 larger widths with `ConfigError::OutOfRange` before allocating the padding.
 
+For integer Gamma shapes, vLLM accumulates log terms. On the 4096-token
+inputs the largest relative p-value difference was about `3.26e-11`.
+The [token tests](../tests/fixtures/tokens/vllm/README.md) allow `5e-11` for
+integer-shape p-values with at least 1024 scored tokens.
+
 For `dual_key_gumbel` with `alpha` outside the set {0, 0.5, 1}, vLLM uses
 PyTorch’s `gammaincc`. On the recorded inputs the largest relative p-value
 difference was about `1.08e-9`. The test allows `2e-9` for these p-values only.
@@ -42,20 +47,20 @@ For each algorithm, all seven releases agree on the recorded inputs and share a 
 
 | Release | Algorithm | PRF | Scheme ID | vLLM commit | Reference fixture | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.30.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`ced6857`](https://github.com/vllm-project/vllm/commit/ced6857afa0ea7b2e3f0846a62e1394e90f15607) | [9 cases](../tests/fixtures/tokens/vllm/0.30.0/gumbel.json) | Verified |
-| 0.31.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`db9527a`](https://github.com/vllm-project/vllm/commit/db9527a46873454610df6dbedf79a36d6bf1a7f6) | [9 cases](../tests/fixtures/tokens/vllm/0.31.0/gumbel.json) | Verified |
-| 0.32.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`5df63a7`](https://github.com/vllm-project/vllm/commit/5df63a7203cdb9328d824a27b682e77c7b9928be) | [9 cases](../tests/fixtures/tokens/vllm/0.32.0/gumbel.json) | Verified |
-| 0.33.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`4ba787e`](https://github.com/vllm-project/vllm/commit/4ba787ec9959e566d3b587a796dff07673324da5) | [9 cases](../tests/fixtures/tokens/vllm/0.33.0/gumbel.json) | Verified |
-| 0.34.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`62d4bc3`](https://github.com/vllm-project/vllm/commit/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca) | [9 cases](../tests/fixtures/tokens/vllm/0.34.0/gumbel.json) | Verified |
-| 0.35.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`4cc0dd4`](https://github.com/vllm-project/vllm/commit/4cc0dd4cb95e7cbe783e2532778520cfda95b914) | [9 cases](../tests/fixtures/tokens/vllm/0.35.0/gumbel.json) | Verified |
-| 0.36.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`770a0d5`](https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94) | [9 cases](../tests/fixtures/tokens/vllm/0.36.0/gumbel.json) | Verified |
-| 0.30.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`ced6857`](https://github.com/vllm-project/vllm/commit/ced6857afa0ea7b2e3f0846a62e1394e90f15607) | [60 cases](../tests/fixtures/tokens/vllm/0.30.0/dual_key_gumbel.json) | Verified |
-| 0.31.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`db9527a`](https://github.com/vllm-project/vllm/commit/db9527a46873454610df6dbedf79a36d6bf1a7f6) | [60 cases](../tests/fixtures/tokens/vllm/0.31.0/dual_key_gumbel.json) | Verified |
-| 0.32.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`5df63a7`](https://github.com/vllm-project/vllm/commit/5df63a7203cdb9328d824a27b682e77c7b9928be) | [60 cases](../tests/fixtures/tokens/vllm/0.32.0/dual_key_gumbel.json) | Verified |
-| 0.33.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4ba787e`](https://github.com/vllm-project/vllm/commit/4ba787ec9959e566d3b587a796dff07673324da5) | [60 cases](../tests/fixtures/tokens/vllm/0.33.0/dual_key_gumbel.json) | Verified |
-| 0.34.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`62d4bc3`](https://github.com/vllm-project/vllm/commit/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca) | [60 cases](../tests/fixtures/tokens/vllm/0.34.0/dual_key_gumbel.json) | Verified |
-| 0.35.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4cc0dd4`](https://github.com/vllm-project/vllm/commit/4cc0dd4cb95e7cbe783e2532778520cfda95b914) | [60 cases](../tests/fixtures/tokens/vllm/0.35.0/dual_key_gumbel.json) | Verified |
-| 0.36.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`770a0d5`](https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94) | [60 cases](../tests/fixtures/tokens/vllm/0.36.0/dual_key_gumbel.json) | Verified |
+| 0.30.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`ced6857`](https://github.com/vllm-project/vllm/commit/ced6857afa0ea7b2e3f0846a62e1394e90f15607) | [14 cases](../tests/fixtures/tokens/vllm/0.30.0/gumbel.json) | Verified |
+| 0.31.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`db9527a`](https://github.com/vllm-project/vllm/commit/db9527a46873454610df6dbedf79a36d6bf1a7f6) | [14 cases](../tests/fixtures/tokens/vllm/0.31.0/gumbel.json) | Verified |
+| 0.32.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`5df63a7`](https://github.com/vllm-project/vllm/commit/5df63a7203cdb9328d824a27b682e77c7b9928be) | [14 cases](../tests/fixtures/tokens/vllm/0.32.0/gumbel.json) | Verified |
+| 0.33.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`4ba787e`](https://github.com/vllm-project/vllm/commit/4ba787ec9959e566d3b587a796dff07673324da5) | [14 cases](../tests/fixtures/tokens/vllm/0.33.0/gumbel.json) | Verified |
+| 0.34.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`62d4bc3`](https://github.com/vllm-project/vllm/commit/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca) | [14 cases](../tests/fixtures/tokens/vllm/0.34.0/gumbel.json) | Verified |
+| 0.35.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`4cc0dd4`](https://github.com/vllm-project/vllm/commit/4cc0dd4cb95e7cbe783e2532778520cfda95b914) | [14 cases](../tests/fixtures/tokens/vllm/0.35.0/gumbel.json) | Verified |
+| 0.36.0 | `gumbel` | `philox` | `VllmSchemeId::GumbelPhiloxV1` | [`770a0d5`](https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94) | [14 cases](../tests/fixtures/tokens/vllm/0.36.0/gumbel.json) | Verified |
+| 0.30.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`ced6857`](https://github.com/vllm-project/vllm/commit/ced6857afa0ea7b2e3f0846a62e1394e90f15607) | [90 cases](../tests/fixtures/tokens/vllm/0.30.0/dual_key_gumbel.json) | Verified |
+| 0.31.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`db9527a`](https://github.com/vllm-project/vllm/commit/db9527a46873454610df6dbedf79a36d6bf1a7f6) | [90 cases](../tests/fixtures/tokens/vllm/0.31.0/dual_key_gumbel.json) | Verified |
+| 0.32.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`5df63a7`](https://github.com/vllm-project/vllm/commit/5df63a7203cdb9328d824a27b682e77c7b9928be) | [90 cases](../tests/fixtures/tokens/vllm/0.32.0/dual_key_gumbel.json) | Verified |
+| 0.33.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4ba787e`](https://github.com/vllm-project/vllm/commit/4ba787ec9959e566d3b587a796dff07673324da5) | [90 cases](../tests/fixtures/tokens/vllm/0.33.0/dual_key_gumbel.json) | Verified |
+| 0.34.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`62d4bc3`](https://github.com/vllm-project/vllm/commit/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca) | [90 cases](../tests/fixtures/tokens/vllm/0.34.0/dual_key_gumbel.json) | Verified |
+| 0.35.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`4cc0dd4`](https://github.com/vllm-project/vllm/commit/4cc0dd4cb95e7cbe783e2532778520cfda95b914) | [90 cases](../tests/fixtures/tokens/vllm/0.35.0/dual_key_gumbel.json) | Verified |
+| 0.36.0 | `dual_key_gumbel` | `philox` | `VllmSchemeId::DualKeyGumbelPhiloxV1` | [`770a0d5`](https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94) | [90 cases](../tests/fixtures/tokens/vllm/0.36.0/dual_key_gumbel.json) | Verified |
 
 ## SGLang
 
@@ -74,7 +79,7 @@ The [SGLang Gumbel tests](../tests/sglang_reference.rs) compare the count, score
 with the `combined` result of SGLang's `detect_tokens`. SGLang reports no threshold
 decision, so the tests derive it from the reference p-value using `p <= 0.01`.
 For `default_limit` (4096 contexts), the measured relative p-value differences
-were about `4.7e-12` for single-key and `7.4e-12` for dual-key across all four
+were about `3.52e-12` for single-key and `2.88e-12` for dual-key across all four
 releases. Only the p-value in this case allows a relative tolerance of `1e-11`.
 
 | Release | Algorithm | PRF | Scheme ID | SGLang commit | Reference fixture | Status |
@@ -151,8 +156,8 @@ describe reproduction and the seven additional Philox reference cases.
 
 | Release | Algorithm | PRF | Scheme ID | Reference fixture | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1.4.0rc7 | `gumbel` | `philox` | `TensorRtLlmSchemeId::GumbelPhiloxV1` | [22 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel.json) | Verified |
-| 1.4.0rc7 | `gumbel_dual_key` | `philox` | `TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1` | [32 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel_dual_key.json) | Verified |
+| 1.4.0rc7 | `gumbel` | `philox` | `TensorRtLlmSchemeId::GumbelPhiloxV1` | [25 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel.json) | Verified |
+| 1.4.0rc7 | `gumbel_dual_key` | `philox` | `TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1` | [35 cases](../tests/fixtures/tokens/tensorrt_llm/1.4.0rc7/gumbel_dual_key.json) | Verified |
 
 Without a prompt, scoring starts after `context_width` completion tokens.
 With a known prompt, the detector pads missing positions with `u32::MAX`.
@@ -217,7 +222,7 @@ their respective [token cases](../tests/fixtures/tokens/transformers/5.27.1/red_
 and [Qwen completions](../tests/fixtures/text/transformers/5.27.1/red_green_qwen3_0_6b_generated.json).
 The [Rust tests](../tests/transformers_reference.rs) use the shared 5.27.1
 fixtures. The [Python generator](../tests/reference_generators/transformers/README.md)
-replays all 32 detection cases and six seed and greenlist vectors against each release.
+replays all 36 detection cases and six seed and greenlist vectors against each release.
 
 | Release | Transformers commit | LeftHash | SelfHash |
 | --- | --- | --- | --- |

@@ -63,6 +63,11 @@ impl<'a> Cases<'a> {
             "gumbel_like_positive",
             "width_one_zero_key",
             "max_key_width_five",
+            "wrong_key",
+            "relaxed_threshold",
+            "max_context_width",
+            "sequence_1024",
+            "sequence_4096",
         ];
         if dual {
             let alphas = [0.0, 0.1, 0.2, 0.5, 0.8, 1.0];
@@ -140,6 +145,9 @@ impl<'a> Cases<'a> {
             "empty",
             "shorter_than_window",
             "exact_window",
+            "relaxed_threshold",
+            "sequence_1024",
+            "sequence_4096",
             "empty_prompt",
             "short_prompt",
             "full_prompt",
@@ -249,6 +257,8 @@ pub fn check(data: &Value, label: &str, kind: &str, engine: &str, stem: &str) {
             "minimum_width_four",
             "repeated",
             "unique",
+            "long_repeated",
+            "long_unique",
             "zero_key",
             "wide_key",
             "fractional_size",
