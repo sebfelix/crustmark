@@ -22,7 +22,7 @@ fn settings(seeding_scheme: TransformersSeedingScheme) -> TransformersProfile {
     }
 }
 
-fn cuda_profile(scheme: TransformersSeedingScheme, thread_capacity: u32) -> Profile {
+fn cuda_profile(scheme: TransformersSeedingScheme, thread_capacity: u32, n: usize) -> Profile {
     let mut profile = settings(scheme);
     let TransformersAlgorithm::RedGreen {
         prf, vocab_size, ..
@@ -31,7 +31,7 @@ fn cuda_profile(scheme: TransformersSeedingScheme, thread_capacity: u32) -> Prof
         panic!("expected Red-Green profile")
     };
     *prf = TransformersPrf::TorchCudaPhilox { thread_capacity };
-    *vocab_size = 32;
+    *vocab_size = n;
     Profile::Transformers(profile)
 }
 
@@ -41,7 +41,7 @@ fn cuda_rejects_zero_capacity_before_building_the_seed_generator() {
         TransformersSeedingScheme::LeftHash,
         TransformersSeedingScheme::SelfHash,
     ] {
-        let profile = cuda_profile(scheme, 0);
+        let profile = cuda_profile(scheme, 0, 32);
         assert!(resolve(&profile).is_ok());
         assert_eq!(
             WatermarkDetector::from_profile(&profile).err(),
@@ -54,7 +54,7 @@ fn cuda_rejects_zero_capacity_before_building_the_seed_generator() {
 
 #[test]
 fn cuda_lefthash_matches_the_recorded_greenlist_after_bos_removal() {
-    let profile = cuda_profile(TransformersSeedingScheme::LeftHash, 30_720);
+    let profile = cuda_profile(TransformersSeedingScheme::LeftHash, 30_720, 32);
     let detector = WatermarkDetector::from_profile(&profile).unwrap();
     // Transformers 5.27.1, PyTorch 2.13 CUDA, predecessor 3.
     let green = [10, 23, 14, 0, 6, 19, 5, 30];
@@ -73,8 +73,30 @@ fn cuda_lefthash_matches_the_recorded_greenlist_after_bos_removal() {
 }
 
 #[test]
+fn cuda_lefthash_uses_the_generating_gpus_thread_capacity() {
+    // At vocabulary size 151,936 these targets belong to opposite greenlists
+    // for the same predecessor and key in the two GPU reports.
+    for (capacity, green, red) in [(30_720, 151_437, 138_616), (73_728, 138_616, 151_437)] {
+        let profile = cuda_profile(TransformersSeedingScheme::LeftHash, capacity, 151_936);
+        let detector = WatermarkDetector::from_profile(&profile).unwrap();
+        for (target, expected) in [(green, 1), (red, 0)] {
+            let result = detector.detect(&[3, target]);
+            assert_eq!(result.num_scored_tokens, 1);
+            assert!(
+                matches!(
+                    result.details,
+                    Some(DetectionDetails::RedGreen { num_green_tokens, .. })
+                        if num_green_tokens == expected
+                ),
+                "capacity = {capacity}, target = {target}"
+            );
+        }
+    }
+}
+
+#[test]
 fn cuda_selfhash_uses_each_candidate_to_seed_its_own_greenlist() {
-    let profile = cuda_profile(TransformersSeedingScheme::SelfHash, 30_720);
+    let profile = cuda_profile(TransformersSeedingScheme::SelfHash, 30_720, 32);
     let detector = WatermarkDetector::from_profile(&profile).unwrap();
     // cuda_probe.py replay with the GPU-verified table and context width 1.
     // These are the candidates present in their own greenlists.

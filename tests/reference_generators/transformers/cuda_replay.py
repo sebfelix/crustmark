@@ -12,7 +12,7 @@ import transformers
 import cuda_probe as probe
 import red_green as cpu
 
-REPORT = Path(__file__).with_name("cuda.results.json")
+REPORT = Path(__file__).with_name("cuda.rtx-pro-1000.json")
 FIXTURE = cpu.ROOT / "tokens" / "transformers" / cpu.VERSION / "red_green_cuda.json"
 
 

@@ -561,16 +561,28 @@ mod tests {
     }
 
     #[test]
-    fn randperm_matches_complete_cuda_permutations() {
-        let report: serde_json::Value = serde_json::from_str(include_str!(
-            "../../tests/reference_generators/transformers/cuda.results.json"
-        ))
-        .unwrap();
+    fn randperm_matches_rtx_pro_1000_laptop() {
+        check_cuda_report(
+            include_str!("../../tests/reference_generators/transformers/cuda.rtx-pro-1000.json"),
+            30_720,
+        );
+    }
+
+    #[test]
+    fn randperm_matches_quadro_rtx_6000() {
+        check_cuda_report(
+            include_str!("../../tests/reference_generators/transformers/cuda.quadro-rtx-6000.json"),
+            73_728,
+        );
+    }
+
+    fn check_cuda_report(json: &str, capacity: u32) {
+        let report: serde_json::Value = serde_json::from_str(json).unwrap();
         assert_eq!(report["mode"], "cuda");
         assert_eq!(report["torch"], "2.13.0+cu130");
         assert_eq!(report["transformers"], "5.27.1");
         assert_eq!(report["ok"], true);
-        let capacity = serde_json::from_value(report["capacity"].clone()).unwrap();
+        assert_eq!(report["capacity"], capacity);
         let cases = report["permutations"].as_array().unwrap();
         assert_eq!(cases.len(), 12);
         for case in cases {

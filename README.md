@@ -279,8 +279,9 @@ thread_capacity = props.multi_processor_count * (props.max_threads_per_multi_pro
 print(thread_capacity)
 ```
 
-The [recorded GPU](tests/reference_generators/transformers/cuda_probe.md)
-has 20 SMs and 1,536 resident threads per SM. A different capacity can change
+The [recorded GPUs](tests/reference_generators/transformers/cuda_probe.md)
+have capacities of 30,720 (RTX PRO 1000 laptop) and 73,728 (Quadro RTX 6000).
+A different capacity can change
 detection even for a small vocabulary with SelfHash. See the [compatibility
 notes](docs/compatibility.md#transformers) for the tested versions and hardware.
 

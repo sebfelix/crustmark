@@ -171,10 +171,15 @@ Transformers SynthID and Bayesian detection are outside this compatibility matri
 
 ### CUDA hardware and release coverage
 
-The [GPU report](../tests/reference_generators/transformers/cuda.results.json)
-covers Transformers 5.27.1, PyTorch 2.13.0+cu130 and one NVIDIA RTX PRO 1000
-Blackwell laptop GPU. All 12 permutations and 12 processor windows matched,
+Hardware tests used Transformers 5.27.1 and PyTorch 2.13.0+cu130.
+All 12 permutations and 12 processor windows matched on each device,
 including three nontrivial tie shuffles and two SelfHash lookup tables.
+
+| GPU report | Devices | SMs | Threads per SM | Thread capacity |
+| --- | ---: | ---: | ---: | ---: |
+| [RTX PRO 1000 Blackwell laptop](../tests/reference_generators/transformers/cuda.rtx-pro-1000.json) | 1 | 20 | 1,536 | 30,720 |
+| [Quadro RTX 6000](../tests/reference_generators/transformers/cuda.quadro-rtx-6000.json) | 3 | 72 | 1,024 | 73,728 |
+
 Other PyTorch versions and GPU geometries have no direct hardware verification.
 The Transformers release range alone cannot establish PyTorch RNG compatibility.
 
@@ -185,8 +190,9 @@ device used during generation. The [Python snippet](../README.md#tokens-generate
 reads both values. A positive but incorrect capacity can silently change the
 permutation. SelfHash also permutes 1,000,003 entries before scoring any tokens.
 
-For each release listed below we ran the upstream processor and detector on
-CPU with only `torch.randperm` replaced by the [CUDA model](../tests/reference_generators/transformers/cuda_probe.md).
+For each release listed below we ran the upstream processor and detector
+on CPU with the laptop capacity. We replaced only `torch.randperm` with
+the [CUDA model](../tests/reference_generators/transformers/cuda_probe.md).
 The 12 processor windows matched the recorded seeds and ordered greenlists.
 All ten [detector replay cases](../tests/fixtures/tokens/transformers/5.27.1/red_green_cuda.json)
 matched across releases and in Rust. This comparison isolates Transformers

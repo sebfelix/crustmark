@@ -1,8 +1,10 @@
 # Transformers CUDA references
 
-The [GPU report](cuda.results.json) records Transformers 5.27.1, PyTorch
-2.13.0+cu130 and an RTX PRO 1000 Blackwell laptop GPU. Rust tests read
-the report and the [detector replay fixture](../../fixtures/tokens/transformers/5.27.1/red_green_cuda.json)
+The [laptop report](cuda.rtx-pro-1000.json) and [Quadro report](cuda.quadro-rtx-6000.json)
+record Transformers 5.27.1 and PyTorch 2.13.0+cu130 at thread capacities
+30,720 and 73,728. Three Quadro RTX 6000 devices returned identical results.
+The fixture keeps one device entry without its local index. Rust tests read
+both reports and the [laptop detector replay fixture](../../fixtures/tokens/transformers/5.27.1/red_green_cuda.json)
 directly. The tests require no CUDA runtime, Python, weights or tokenizer.
 
 ## Run on a separate NVIDIA machine
@@ -45,17 +47,16 @@ device UUID or local paths. Seeds and token IDs are public test values.
    preceding token for LeftHash.
 
 The JSON stores fingerprints of the full arrays as little-endian signed
-64-bit integers, mismatch counts and the first differences. A match for one
-GPU is evidence for that device and software configuration. A second GPU
-with a different thread capacity can test the predicted hardware dependency.
+64-bit integers, mismatch counts and the first differences.
 
 ## CPU simulation
 
-To replay the [recorded laptop GPU run](cuda.results.json) from the repository
-root, install NumPy and run the following command.
+To replay both recorded GPU configurations from the repository root, install
+NumPy and run the following commands.
 
 ```sh
-python tests/reference_generators/transformers/cuda_probe.py --check tests/reference_generators/transformers/cuda.results.json
+python tests/reference_generators/transformers/cuda_probe.py --check tests/reference_generators/transformers/cuda.rtx-pro-1000.json
+python tests/reference_generators/transformers/cuda_probe.py --check tests/reference_generators/transformers/cuda.quadro-rtx-6000.json
 ```
 
 For a multi-device run, pass `--check cuda-results-all.json` instead.

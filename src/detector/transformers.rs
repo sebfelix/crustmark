@@ -403,16 +403,27 @@ mod tests {
 
     #[test]
     fn cuda_selfhash_uses_the_recorded_gpu_permutation() {
-        let generator = SeedGenerator::new(
-            TransformersSeedingScheme::SelfHash,
-            15_485_863,
-            TransformersPrf::TorchCudaPhilox {
-                thread_capacity: 30_720,
-            },
-        );
-        // Same key and windows as the CPU case, recorded with PyTorch 2.13 CUDA.
-        assert_eq!(generator.seed(&[3]), 24_835_641_853_151_367);
-        assert_eq!(generator.seed(&[7, 11, 3]), 5_183_316_967_778_838);
+        // The fixed table depends on the GPU even for a single-token window.
+        for (thread_capacity, single, triple) in [
+            (30_720, 24_835_641_853_151_367, 5_183_316_967_778_838),
+            (
+                73_728,
+                11_281_210_253_574_693_846,
+                11_281_210_253_574_693_846,
+            ),
+        ] {
+            let generator = SeedGenerator::new(
+                TransformersSeedingScheme::SelfHash,
+                15_485_863,
+                TransformersPrf::TorchCudaPhilox { thread_capacity },
+            );
+            assert_eq!(generator.seed(&[3]), single, "capacity = {thread_capacity}");
+            assert_eq!(
+                generator.seed(&[7, 11, 3]),
+                triple,
+                "capacity = {thread_capacity}"
+            );
+        }
     }
 
     #[test]
