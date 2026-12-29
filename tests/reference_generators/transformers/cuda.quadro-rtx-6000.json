@@ -1,0 +1,777 @@
+{
+  "numpy": "2.5.5",
+  "python": "3.12.11",
+  "torch": "2.13.0+cu130",
+  "torch_commit": "cf30153c4c131c8164ee7798e5022d810682e2cb",
+  "transformers": "5.27.1",
+  "cuda": "13.0",
+  "mode": "cuda",
+  "gpu": "Quadro RTX 6000",
+  "capability": [
+    7,
+    5
+  ],
+  "sm_count": 72,
+  "threads_per_sm": 1024,
+  "capacity": 73728,
+  "permutations": [
+    {
+      "n": 32,
+      "seed": "0",
+      "bits": 13,
+      "ties": 0,
+      "blocks": 1,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "56de3ae027dbce6760121996cc71cbb3a8bccf6ad055c5de42019d74aaedc0dd",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "3e0492068818d2d1d460bb62d702e572a0cd5aa9bd6494bb2aed2b485969f27f",
+        "mismatches": 0
+      },
+      "prefix": [
+        7,
+        3,
+        17,
+        1,
+        23,
+        27,
+        19,
+        9,
+        25,
+        15,
+        21,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "n": 32,
+      "seed": "58",
+      "bits": 13,
+      "ties": 1,
+      "blocks": 1,
+      "reshuffled_positions": 2,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "47bb5d724b38f8dd9cedd59aec4346616557e25b54c2bfc4cf718b4bf8978b71",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "9757f4b7b94cd19c8cbea6a8f6f591679907e4f2141800c3d447d4ec03187c52",
+        "mismatches": 0
+      },
+      "prefix": [
+        13,
+        25,
+        11,
+        3,
+        26,
+        6,
+        5,
+        0,
+        10,
+        20,
+        28,
+        31
+      ],
+      "ok": true
+    },
+    {
+      "n": 128,
+      "seed": "15485863",
+      "bits": 17,
+      "ties": 0,
+      "blocks": 1,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "3ea47397976f403b151d612520d7725ddca14b43d335a8de272ab9346c874480",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "af381f577b71f9dc0c410fed740347c1e51375fcb6efeef5c83872e8e67f2649",
+        "mismatches": 0
+      },
+      "prefix": [
+        33,
+        40,
+        82,
+        51,
+        102,
+        48,
+        28,
+        21,
+        37,
+        125,
+        105,
+        109
+      ],
+      "ok": true
+    },
+    {
+      "n": 129,
+      "seed": "1099511627779",
+      "bits": 17,
+      "ties": 0,
+      "blocks": 1,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "bb663c6cc8d47fa79571d3236e097202c8aa83f094dffde5b509a31a7cb17142",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "cb4afd72f88dd5d40b98a717e4346ae268c432bad262c228a1d3417f63269384",
+        "mismatches": 0
+      },
+      "prefix": [
+        57,
+        28,
+        83,
+        108,
+        74,
+        60,
+        64,
+        111,
+        75,
+        47,
+        63,
+        21
+      ],
+      "ok": true
+    },
+    {
+      "n": 30083,
+      "seed": "16",
+      "bits": 32,
+      "ties": 1,
+      "blocks": 1,
+      "reshuffled_positions": 2,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "03dc21cb92d65f6cb6038ddda4f928ea8b903d215b619e9353fb0ae493fef126",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "184470f135715b165fe898cede1b40f142d99220ec463814199bca35ebf22434",
+        "mismatches": 0
+      },
+      "prefix": [
+        6545,
+        16054,
+        2596,
+        23552,
+        23577,
+        19835,
+        4518,
+        15948,
+        25359,
+        11728,
+        4643,
+        1338
+      ],
+      "ok": true
+    },
+    {
+      "n": 30084,
+      "seed": "13",
+      "bits": 33,
+      "ties": 1,
+      "blocks": 1,
+      "reshuffled_positions": 2,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "60f1a6a8e2a497a51f22f11f5a89c9ba9ee4ca009908d623eb1c209dfd3371fc",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "70c3450c2828b4224bcf80700f4476302832f2eb1e508eb8946fa45f16382edb",
+        "mismatches": 0
+      },
+      "prefix": [
+        10740,
+        8298,
+        10421,
+        9849,
+        18020,
+        28708,
+        2388,
+        3429,
+        9756,
+        8972,
+        16948,
+        26049
+      ],
+      "ok": true
+    },
+    {
+      "n": 32000,
+      "seed": "15485863",
+      "bits": 33,
+      "ties": 0,
+      "blocks": 1,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "b4c5b09c27115a9a6d1438e357a08cdc6d0ece826d1fd9797d09f154c4263a16",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "eb66a0bdadb07b1f1eacc777ddd755e2568cc85382006f264d875773835eee9a",
+        "mismatches": 0
+      },
+      "prefix": [
+        26322,
+        9324,
+        23465,
+        6074,
+        21699,
+        2578,
+        5273,
+        29255,
+        21857,
+        7244,
+        8201,
+        28333
+      ],
+      "ok": true
+    },
+    {
+      "n": 50257,
+      "seed": "15485863",
+      "bits": 34,
+      "ties": 0,
+      "blocks": 1,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "a0c534ca426397e74a66c532bce3c8f2894a0e793a833755983a5c0633958d12",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "0e9bb730688893ec4b33fa39ee5bbf69edca85db99835d8e82ffff584ba05772",
+        "mismatches": 0
+      },
+      "prefix": [
+        26322,
+        9324,
+        6074,
+        2578,
+        38447,
+        36673,
+        29255,
+        49739,
+        49491,
+        33870,
+        28333,
+        47383
+      ],
+      "ok": true
+    },
+    {
+      "n": 128256,
+      "seed": "1099511627779",
+      "bits": 37,
+      "ties": 0,
+      "blocks": 1,
+      "key_offset": 4,
+      "keys": {
+        "sha256": "92ff57167c3028cc683a03fbce6301a86bff9ecd2fa8ee9f0fe309deb053d355",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "0d8a94b315fd8cef464b634c491c25a97ea5744a77986b6ed235421403ff8718",
+        "mismatches": 0
+      },
+      "prefix": [
+        62907,
+        63703,
+        111729,
+        109054,
+        13136,
+        45995,
+        124754,
+        20639,
+        4017,
+        63854,
+        119586,
+        8626
+      ],
+      "ok": true
+    },
+    {
+      "n": 151936,
+      "seed": "15485863",
+      "bits": 37,
+      "ties": 0,
+      "blocks": 2,
+      "key_offset": 8,
+      "keys": {
+        "sha256": "e02cb21a8d518b316607dca8157dc995e0d8d40e8c472132cccb2980819f744f",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "e3e9ec5d29b6c18766de84901f227716cce7ef994edc370932c994b923343735",
+        "mismatches": 0
+      },
+      "prefix": [
+        36673,
+        138950,
+        3559,
+        22906,
+        99650,
+        102938,
+        41089,
+        17760,
+        86700,
+        51826,
+        85307,
+        42255
+      ],
+      "ok": true
+    },
+    {
+      "n": 1000003,
+      "seed": "15485863",
+      "bits": 43,
+      "ties": 0,
+      "blocks": 7,
+      "key_offset": 28,
+      "keys": {
+        "sha256": "5cdbd9ee921f8af9115f4da0a70afc25a72e701abd2de67795bf473108d0ec3e",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "f9312624427b8d0018de800849f61623d63f9884876b3b313710008d59b39785",
+        "mismatches": 0
+      },
+      "prefix": [
+        936451,
+        86075,
+        83054,
+        853512,
+        8357,
+        307965,
+        778989,
+        43843,
+        676510,
+        408394,
+        95569,
+        504664
+      ],
+      "ok": true
+    },
+    {
+      "n": 1000003,
+      "seed": "1099511627779",
+      "bits": 43,
+      "ties": 0,
+      "blocks": 7,
+      "key_offset": 28,
+      "keys": {
+        "sha256": "bb848dde3c9452bde20b4f506bc17e88f3f62de31a58f8e5747329f8afe6857a",
+        "mismatches": 0
+      },
+      "permutation": {
+        "sha256": "05936e9ecf14839155a15549a034f89c70d81f8b64fb17e786b50cd86f8a0ee9",
+        "mismatches": 0
+      },
+      "prefix": [
+        847711,
+        302115,
+        98255,
+        850127,
+        725953,
+        419511,
+        111611,
+        930795,
+        287958,
+        825413,
+        777006,
+        563238
+      ],
+      "ok": true
+    }
+  ],
+  "windows": [
+    {
+      "scheme": "lefthash",
+      "key": "15485863",
+      "ids": [
+        3
+      ],
+      "n": 32,
+      "predicted_seed": "46457589",
+      "actual_seed": "46457589",
+      "greenlist": {
+        "sha256": "0eddafd13b0bff3afab6c2d0f912cb799cd0faca7a85895907cffa468ac4e19e",
+        "mismatches": 0
+      },
+      "prefix": [
+        10,
+        23,
+        14,
+        0,
+        6,
+        19,
+        5,
+        30
+      ],
+      "repeatable": true,
+      "ok": true
+    },
+    {
+      "scheme": "lefthash",
+      "key": "15485863",
+      "ids": [
+        7,
+        11,
+        3
+      ],
+      "n": 32,
+      "predicted_seed": "46457589",
+      "actual_seed": "46457589",
+      "greenlist": {
+        "sha256": "0eddafd13b0bff3afab6c2d0f912cb799cd0faca7a85895907cffa468ac4e19e",
+        "mismatches": 0
+      },
+      "prefix": [
+        10,
+        23,
+        14,
+        0,
+        6,
+        19,
+        5,
+        30
+      ],
+      "repeatable": true,
+      "ok": true
+    },
+    {
+      "scheme": "lefthash",
+      "key": "1099511627779",
+      "ids": [
+        0,
+        31,
+        13
+      ],
+      "n": 32,
+      "predicted_seed": "14293651161127",
+      "actual_seed": "14293651161127",
+      "greenlist": {
+        "sha256": "8aa3a727acc2c68d1ac5b2428513ea2f277428c50d603c11cbc3623fba8c5672",
+        "mismatches": 0
+      },
+      "prefix": [
+        4,
+        30,
+        8,
+        26,
+        17,
+        20,
+        10,
+        23
+      ],
+      "repeatable": true,
+      "ok": true
+    },
+    {
+      "scheme": "lefthash",
+      "key": "15485863",
+      "ids": [
+        7,
+        11,
+        3
+      ],
+      "n": 32000,
+      "predicted_seed": "46457589",
+      "actual_seed": "46457589",
+      "greenlist": {
+        "sha256": "bb3326da4e081ba48c25d83b83cad63c98ddbd0e6d3f86fe57326f6f88ee750a",
+        "mismatches": 0
+      },
+      "prefix": [
+        21108,
+        9353,
+        3636,
+        10418,
+        555,
+        23789,
+        12695,
+        24176,
+        6793,
+        15145,
+        13395,
+        28995
+      ],
+      "repeatable": true,
+      "ok": true
+    },
+    {
+      "scheme": "lefthash",
+      "key": "15485863",
+      "ids": [
+        7,
+        11,
+        3
+      ],
+      "n": 151936,
+      "predicted_seed": "46457589",
+      "actual_seed": "46457589",
+      "greenlist": {
+        "sha256": "fa9e4534e28d9f74842d5058a4fb106ddee3dbe6f83d3efdd7cde8a9650ba192",
+        "mismatches": 0
+      },
+      "prefix": [
+        78411,
+        138616,
+        76942,
+        99599,
+        99323,
+        93468,
+        9413,
+        115100,
+        19454,
+        62252,
+        144158,
+        39973
+      ],
+      "repeatable": true,
+      "ok": true
+    },
+    {
+      "scheme": "lefthash",
+      "key": "1099511627779",
+      "ids": [
+        0,
+        151935,
+        13
+      ],
+      "n": 151936,
+      "predicted_seed": "14293651161127",
+      "actual_seed": "14293651161127",
+      "greenlist": {
+        "sha256": "42b670177e50890d9ef95cb7f01f882263496b6018a8fca0be4d8af5e3735532",
+        "mismatches": 0
+      },
+      "prefix": [
+        48894,
+        33289,
+        93254,
+        70038,
+        39516,
+        34862,
+        104085,
+        86899,
+        116635,
+        130374,
+        115094,
+        120176
+      ],
+      "repeatable": true,
+      "ok": true
+    },
+    {
+      "scheme": "selfhash",
+      "key": "15485863",
+      "ids": [
+        3
+      ],
+      "n": 32,
+      "predicted_seed": "11281210253574693846",
+      "actual_seed": "11281210253574693846",
+      "greenlist": {
+        "sha256": "cd979ca537681369008dc5eb64e5001987a6e3adf9a49eb5a19c79e6fa9ca343",
+        "mismatches": 0
+      },
+      "prefix": [
+        30,
+        9,
+        7,
+        21,
+        8,
+        14,
+        19,
+        15
+      ],
+      "repeatable": true,
+      "ok": true,
+      "table": {
+        "sha256": "f9312624427b8d0018de800849f61623d63f9884876b3b313710008d59b39785",
+        "mismatches": 0
+      }
+    },
+    {
+      "scheme": "selfhash",
+      "key": "15485863",
+      "ids": [
+        7,
+        11,
+        3
+      ],
+      "n": 32,
+      "predicted_seed": "11281210253574693846",
+      "actual_seed": "11281210253574693846",
+      "greenlist": {
+        "sha256": "cd979ca537681369008dc5eb64e5001987a6e3adf9a49eb5a19c79e6fa9ca343",
+        "mismatches": 0
+      },
+      "prefix": [
+        30,
+        9,
+        7,
+        21,
+        8,
+        14,
+        19,
+        15
+      ],
+      "repeatable": true,
+      "ok": true,
+      "table": {
+        "sha256": "f9312624427b8d0018de800849f61623d63f9884876b3b313710008d59b39785",
+        "mismatches": 0
+      }
+    },
+    {
+      "scheme": "selfhash",
+      "key": "1099511627779",
+      "ids": [
+        0,
+        31,
+        13
+      ],
+      "n": 32,
+      "predicted_seed": "10898834179328688460",
+      "actual_seed": "10898834179328688460",
+      "greenlist": {
+        "sha256": "9344ee89b7cae2b1c16f76e53f9f7f39df881c54333a284271146ebc264f2961",
+        "mismatches": 0
+      },
+      "prefix": [
+        31,
+        4,
+        24,
+        12,
+        0,
+        27,
+        25,
+        30
+      ],
+      "repeatable": true,
+      "ok": true,
+      "table": {
+        "sha256": "05936e9ecf14839155a15549a034f89c70d81f8b64fb17e786b50cd86f8a0ee9",
+        "mismatches": 0
+      }
+    },
+    {
+      "scheme": "selfhash",
+      "key": "15485863",
+      "ids": [
+        7,
+        11,
+        3
+      ],
+      "n": 32000,
+      "predicted_seed": "11281210253574693846",
+      "actual_seed": "11281210253574693846",
+      "greenlist": {
+        "sha256": "94e3b3e047f2c849eb48a0eb81b64273e883314c6b6c9c86b4f8a75bdeac268f",
+        "mismatches": 0
+      },
+      "prefix": [
+        28660,
+        23086,
+        9471,
+        27190,
+        5459,
+        7766,
+        28106,
+        22375,
+        20894,
+        1855,
+        31384,
+        9114
+      ],
+      "repeatable": true,
+      "ok": true,
+      "table": {
+        "sha256": "f9312624427b8d0018de800849f61623d63f9884876b3b313710008d59b39785",
+        "mismatches": 0
+      }
+    },
+    {
+      "scheme": "selfhash",
+      "key": "15485863",
+      "ids": [
+        7,
+        11,
+        3
+      ],
+      "n": 151936,
+      "predicted_seed": "11281210253574693846",
+      "actual_seed": "11281210253574693846",
+      "greenlist": {
+        "sha256": "4ece851d17bd7bebef31985b3ec700b778d1cbaf1203c4f7b17af689b3f5308f",
+        "mismatches": 0
+      },
+      "prefix": [
+        114767,
+        85205,
+        65766,
+        63508,
+        115457,
+        43292,
+        40916,
+        65485,
+        1082,
+        136273,
+        28887,
+        23587
+      ],
+      "repeatable": true,
+      "ok": true,
+      "table": {
+        "sha256": "f9312624427b8d0018de800849f61623d63f9884876b3b313710008d59b39785",
+        "mismatches": 0
+      }
+    },
+    {
+      "scheme": "selfhash",
+      "key": "1099511627779",
+      "ids": [
+        0,
+        151935,
+        13
+      ],
+      "n": 151936,
+      "predicted_seed": "10935101946113508314",
+      "actual_seed": "10935101946113508314",
+      "greenlist": {
+        "sha256": "febd830ec150050f5517c378518f79ade3d51c149269caf8a5159966d5663cf5",
+        "mismatches": 0
+      },
+      "prefix": [
+        149210,
+        43164,
+        31545,
+        13011,
+        59132,
+        33791,
+        45538,
+        86079,
+        15567,
+        107939,
+        205,
+        104277
+      ],
+      "repeatable": true,
+      "ok": true,
+      "table": {
+        "sha256": "05936e9ecf14839155a15549a034f89c70d81f8b64fb17e786b50cd86f8a0ee9",
+        "mismatches": 0
+      }
+    }
+  ],
+  "ok": true
+}

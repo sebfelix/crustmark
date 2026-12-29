@@ -159,17 +159,48 @@ threshold comparison. With no scored tokens the score is zero and the p-value is
 
 ## Transformers
 
-Crustmark implements the Red-Green detector for **PyTorch CPU** permutations
-(`TransformersPrf::TorchCpuMt19937`). The reference environment used PyTorch
-2.13.0+cpu. CUDA uses a different permutation. Transformers SynthID and
-Bayesian detection are outside this compatibility matrix.
+Crustmark reproduces PyTorch CPU and CUDA Red-Green permutations on the CPU.
+Select `TransformersPrf::TorchCpuMt19937` or
+`TransformersPrf::TorchCudaPhilox { thread_capacity }` to match generation.
+Transformers SynthID and Bayesian detection are outside this compatibility matrix.
 
-| Seeding scheme | Scheme ID under `SchemeId::Transformers` | Window for a target at width 3 | Seed input |
-| --- | --- | --- | --- |
-| `lefthash` | `TransformersSchemeId::RedGreenLeftHashTorchCpuV1` | `[a, b, c, target]` | `c` |
-| `selfhash` | `TransformersSchemeId::RedGreenSelfHashTorchCpuV1` | `[a, b, target]` | `[a, b, target]` |
+| Seeding scheme | CPU scheme ID | CUDA scheme ID | Window at width 3 | Seed input |
+| --- | --- | --- | --- | --- |
+| `lefthash` | `RedGreenLeftHashTorchCpuV1` | `RedGreenLeftHashTorchCudaV1` | `[a, b, c, target]` | `c` |
+| `selfhash` | `RedGreenSelfHashTorchCpuV1` | `RedGreenSelfHashTorchCudaV1` | `[a, b, target]` | `[a, b, target]` |
 
-Both schemes produced identical results across the eight releases below for
+### CUDA hardware and release coverage
+
+Hardware tests used Transformers 5.27.1 and PyTorch 2.13.0+cu130.
+All 12 permutations and 12 processor windows matched on each device,
+including three nontrivial tie shuffles and two SelfHash lookup tables.
+
+| GPU report | Devices | SMs | Threads per SM | Thread capacity |
+| --- | ---: | ---: | ---: | ---: |
+| [RTX PRO 1000 Blackwell laptop](../tests/reference_generators/transformers/cuda.rtx-pro-1000.json) | 1 | 20 | 1,536 | 30,720 |
+| [Quadro RTX 6000](../tests/reference_generators/transformers/cuda.quadro-rtx-6000.json) | 3 | 72 | 1,024 | 73,728 |
+
+Other PyTorch versions and GPU geometries have no direct hardware verification.
+The Transformers release range alone cannot establish PyTorch RNG compatibility.
+
+For PyTorch 2.13, the [distribution kernel](https://github.com/pytorch/pytorch/blob/cf30153c4c131c8164ee7798e5022d810682e2cb/aten/src/ATen/native/cuda/DistributionTemplates.h#L50-L87)
+uses complete blocks of 256 threads. Compute `thread_capacity` as
+`SM count × floor(maximum resident threads per SM / 256) × 256` for the
+device used during generation. The [Python snippet](../README.md#tokens-generated-with-pytorch-cuda)
+reads both values. A positive but incorrect capacity can silently change the
+permutation. SelfHash also permutes 1,000,003 entries before scoring any tokens.
+
+For each release listed below we ran the upstream processor and detector
+on CPU with the laptop capacity. We replaced only `torch.randperm` with
+the [CUDA model](../tests/reference_generators/transformers/cuda_probe.md).
+The 12 processor windows matched the recorded seeds and ordered greenlists.
+All ten [detector replay cases](../tests/fixtures/tokens/transformers/5.27.1/red_green_cuda.json)
+matched across releases and in Rust. This comparison isolates Transformers
+behavior from CUDA kernel and hardware differences.
+
+### PyTorch CPU reference results
+
+With PyTorch 2.13.0+cpu, both schemes produced identical results across the eight releases below for
 their respective [token cases](../tests/fixtures/tokens/transformers/5.27.1/red_green.json)
 and [Qwen completions](../tests/fixtures/text/transformers/5.27.1/red_green_qwen3_0_6b_generated.json).
 The [Rust tests](../tests/transformers_reference.rs) use the shared 5.27.1
@@ -189,7 +220,7 @@ replays all 32 detection cases and six seed and greenlist vectors against each r
 
 ### Inputs and scoring
 
-- Use the model's vocabulary size. The CPU shuffle supports
+- Use the model's vocabulary size. Both profiles currently require
   `0 < vocab_size < u32::MAX / 20`. The greenlist contains the first
   `floor(vocab_size * greenlist_ratio)` entries of the seeded permutation.
   The z-score uses the original ratio, even when the size rounds down.
