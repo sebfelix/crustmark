@@ -3,7 +3,7 @@ use std::{fmt, ops::Range, str::FromStr};
 
 const SUPPORTED_RELEASES: Range<Version> = Version::new(5, 23, 0)..Version::new(5, 28, 0);
 
-/// An exact Transformers release. [`TransformersProfile::resolve`] checks compatibility.
+/// An exact Transformers release. [`crate::resolve`] checks compatibility.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TransformersRelease {
     /// Upstream version, including the patch and any release candidate number.
@@ -63,7 +63,7 @@ impl TransformersRelease {
     }
 
     /// Parses an exact version without checking profile compatibility.
-    /// Use [`TransformersProfile::resolve`] to check support.
+    /// Use [`crate::resolve`] to check support.
     ///
     /// # Errors
     ///
@@ -245,7 +245,7 @@ impl std::fmt::Debug for TransformersAlgorithm {
 /// use crustmark::{
 ///     TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
 ///     TransformersSchemeId, TransformersSeedingScheme, p_value_from_z_score,
-///     DetectionDetails, Profile, WatermarkDetector,
+///     DetectionDetails, Profile, SchemeId, WatermarkDetector, resolve,
 /// };
 ///
 /// let profile = TransformersProfile {
@@ -262,8 +262,12 @@ impl std::fmt::Debug for TransformersAlgorithm {
 ///     },
 ///     threshold: p_value_from_z_score(3.0),
 /// };
-/// assert_eq!(profile.resolve(), Ok(TransformersSchemeId::RedGreenLeftHashTorchCpuV1));
-/// let detector = WatermarkDetector::from_profile(&Profile::Transformers(profile))?;
+/// let profile = Profile::Transformers(profile);
+/// assert_eq!(
+///     resolve(&profile),
+///     Ok(SchemeId::Transformers(TransformersSchemeId::RedGreenLeftHashTorchCpuV1))
+/// );
+/// let detector = WatermarkDetector::from_profile(&profile)?;
 /// let result = detector.detect(&[1, 7, 11, 13, 17]);
 /// assert_eq!(result.num_scored_tokens, 3);
 /// if let Some(DetectionDetails::RedGreen { num_green_tokens, .. }) = result.details {
@@ -290,7 +294,7 @@ impl TransformersProfile {
     ///
     /// Returns [`ResolveError::UnsupportedProfile`] for release candidates and
     /// versions outside the stable range `5.23.0..5.28.0` (exclusive end).
-    pub fn resolve(&self) -> Result<TransformersSchemeId, ResolveError> {
+    pub(crate) fn resolve(&self) -> Result<TransformersSchemeId, ResolveError> {
         if !self.release.version.in_stable_range(SUPPORTED_RELEASES) {
             return Err(ResolveError::UnsupportedProfile);
         }
