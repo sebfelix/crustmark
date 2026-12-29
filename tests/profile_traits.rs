@@ -1,9 +1,63 @@
+use std::collections::{HashMap, HashSet};
+
 use crustmark::{
-    Profile, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease, TensorRtLlmAlgorithm,
-    TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile, TensorRtLlmRelease,
-    TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
-    TransformersSeedingScheme, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease,
+    Profile, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
+    TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile,
+    TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm, TransformersPrf,
+    TransformersProfile, TransformersRelease, TransformersSeedingScheme, Version, VllmAlgorithm,
+    VllmPrf, VllmProfile, VllmRelease, VllmSchemeId, resolve,
 };
+
+#[test]
+fn parsed_releases_find_their_constants_in_hash_sets() {
+    assert!(HashSet::from([VllmRelease::V0_36_0]).contains(&VllmRelease::parse("0.36.0").unwrap()));
+    assert!(
+        HashSet::from([SglangRelease::V1_0_1]).contains(&SglangRelease::parse("1.0.1").unwrap())
+    );
+    assert!(
+        HashSet::from([TensorRtLlmRelease::V1_4_0_RC7])
+            .contains(&TensorRtLlmRelease::parse("1.4.0rc7").unwrap())
+    );
+    assert!(
+        HashSet::from([TransformersRelease::V5_27_1])
+            .contains(&TransformersRelease::parse("5.27.1").unwrap())
+    );
+}
+
+#[test]
+fn version_keys_distinguish_candidates_stable_releases_and_patches() {
+    let mut versions = HashSet::from([
+        Version::rc(1, 4, 0, 0),
+        Version::rc(1, 4, 0, 1),
+        Version::new(1, 4, 0),
+        Version::new(1, 4, 1),
+    ]);
+    assert_eq!(versions.len(), 4);
+    assert!(!versions.insert("1.4.0rc0".parse().unwrap()));
+    assert!(!versions.insert("1.4.0".parse().unwrap()));
+}
+
+#[test]
+fn scheme_keys_group_compatible_patches_and_distinguish_engines() {
+    let mut counts = HashMap::new();
+    for version in ["0.36.0", "0.36.42"] {
+        let profile = Profile::Vllm(VllmProfile {
+            release: VllmRelease::parse(version).unwrap(),
+            algorithm: VllmAlgorithm::Gumbel {
+                prf: VllmPrf::Philox,
+                key: 42,
+                context_width: 2,
+                deduplicate_contexts: true,
+            },
+            threshold: 0.01,
+        });
+        *counts.entry(resolve(&profile).unwrap()).or_insert(0) += 1;
+    }
+    let vllm = SchemeId::Vllm(VllmSchemeId::GumbelPhiloxV1);
+    let tensorrt = SchemeId::TensorRtLlm(TensorRtLlmSchemeId::GumbelPhiloxV1);
+    assert_eq!(counts.get(&vllm), Some(&2));
+    assert!(!counts.contains_key(&tensorrt));
+}
 
 fn check_key(make_profile: impl Fn(u64) -> Profile) {
     // Change only one key. Both debug formats must hide the change.

@@ -16,7 +16,7 @@ use std::str::FromStr;
 /// assert!(Version::rc(1, 4, 0, 10) < Version::new(1, 4, 0));
 /// assert!(Version::new(1, 4, 0) < Version::rc(1, 4, 1, 0));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Version {
     /// Major version number.
     pub major: u32,

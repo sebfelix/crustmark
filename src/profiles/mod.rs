@@ -18,7 +18,7 @@ pub use vllm::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId};
 
 /// Algorithm semantics shared by compatible provider releases.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SchemeId {
     /// A vLLM watermarking scheme.
     Vllm(VllmSchemeId),

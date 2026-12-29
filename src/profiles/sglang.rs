@@ -6,7 +6,7 @@ const RELEASES_1_0: Range<Version> = Version::new(1, 0, 0)..Version::new(1, 1, 0
 const SYNTH_ID_RELEASES: Range<Version> = Version::new(1, 0, 1)..Version::new(1, 1, 0);
 
 /// An exact SGLang release. [`crate::resolve`] checks profile compatibility.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SglangRelease {
     /// Upstream version, including the patch and any release candidate number.
     pub version: Version,
@@ -191,7 +191,7 @@ pub enum SglangPrf {
 
 /// SGLang watermarking schemes supported by Crustmark.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SglangSchemeId {
     /// Aaronson-Gumbel with MurmurHash3.
     GumbelMurmurHash3V1,

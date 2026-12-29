@@ -17,7 +17,7 @@ pub enum TensorRtLlmDeduplication {
 }
 
 /// An exact TensorRT-LLM release. [`crate::resolve`] checks profile compatibility.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TensorRtLlmRelease {
     /// Upstream version, including the patch and any release candidate number.
     pub version: Version,
@@ -77,7 +77,7 @@ pub enum TensorRtLlmPrf {
 
 /// TensorRT-LLM watermarking schemes identified by algorithm and PRF semantics.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TensorRtLlmSchemeId {
     /// Single-key Gumbel-max with the TensorRT-LLM Philox PRF (`gumbel`).
     GumbelPhiloxV1,

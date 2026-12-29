@@ -4,7 +4,7 @@ use std::{fmt, ops::Range, str::FromStr};
 const SUPPORTED_RELEASES: Range<Version> = Version::new(5, 23, 0)..Version::new(5, 28, 0);
 
 /// An exact Transformers release. [`TransformersProfile::resolve`] checks compatibility.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TransformersRelease {
     /// Upstream version, including the patch and any release candidate number.
     pub version: Version,
@@ -164,7 +164,7 @@ impl TryFrom<&str> for TransformersPrf {
 
 /// Transformers watermarking schemes identified by algorithm and PRF semantics.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransformersSchemeId {
     /// Red-Green with `lefthash` and PyTorch CPU permutations.
     RedGreenLeftHashTorchCpuV1,
