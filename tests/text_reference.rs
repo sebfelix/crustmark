@@ -283,6 +283,27 @@ fn test_text_detector_construction_from_profile_fails_on_invalid_profile() {
 
 #[cfg(feature = "hub")]
 #[test]
+fn tokenizer_cache_keys_include_repository_and_commit() {
+    let spec = TokenizerSpec {
+        repo_id: "example/model".into(),
+        commit: "abc123".into(),
+    };
+    let cache = std::collections::HashMap::from([(spec.clone(), "cached")]);
+    assert_eq!(cache.get(&spec), Some(&"cached"));
+
+    let mut other = spec.clone();
+    other.repo_id = "example/other".into();
+    assert_ne!(other, spec);
+    assert!(!cache.contains_key(&other));
+
+    let mut updated = spec.clone();
+    updated.commit = "def456".into();
+    assert_ne!(updated, spec);
+    assert!(!cache.contains_key(&updated));
+}
+
+#[cfg(feature = "hub")]
+#[test]
 fn test_text_detector_construction_from_spec_fails_on_invalid_profile() {
     let spec = TokenizerSpec {
         repo_id: "any_repo".to_string(),

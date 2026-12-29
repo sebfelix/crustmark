@@ -9,6 +9,7 @@ use crate::{
 ///
 /// Use the tokenizer from the model that produced the text.
 #[cfg(feature = "hub")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TokenizerSpec {
     /// Hugging Face model or tokenizer repository ID.
     pub repo_id: String,
