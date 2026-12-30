@@ -25,7 +25,7 @@ to check paths, release metadata and case coverage without a tokenizer.
 | Generator | Inputs and outputs | Runtime |
 | --- | --- | --- |
 | [Transformers Red-Green](transformers/README.md) | Generate CPU token and Qwen references or replay both across releases | CPU, Transformers, PyTorch, model weights only for text generation |
-| [Transformers CUDA](transformers/cuda_probe.md) | Record CUDA permutations and greenlists, replay the detector across releases | NVIDIA GPU to record, CPU for replay |
+| [Transformers CUDA](transformers/cuda_probe.md) | Record CUDA permutations, greenlists and detector outputs, replay both GPU configurations across releases | NVIDIA GPU to record, CPU for replay |
 | [vLLM Gumbel](vllm/generate_gumbel.py) | Generates single-key and dual-key fixtures for a pinned release across six dual-key weights | CPU, vLLM detector |
 | [SGLang Gumbel](sglang/generate_gumbel.py) | Creates both Gumbel token fixtures for each pinned release | CPU, msgspec |
 | [SGLang SynthID](sglang/generate_synthid.py) | Records per-token hashes, g-values and the scoring mask | CPU, PyTorch |

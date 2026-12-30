@@ -192,10 +192,17 @@ Hardware tests used Transformers 5.27.1 and PyTorch 2.13.0+cu130.
 All 12 permutations and 12 processor windows matched on each device,
 including three nontrivial tie shuffles and two SelfHash lookup tables.
 
-| GPU report | Devices | SMs | Threads per SM | Thread capacity |
+| GPU report | Devices checked for permutations and windows | SMs | Threads per SM | Thread capacity |
 | --- | ---: | ---: | ---: | ---: |
 | [RTX PRO 1000 Blackwell laptop](../tests/reference_generators/transformers/cuda.rtx-pro-1000.json) | 1 | 20 | 1,536 | 30,720 |
 | [Quadro RTX 6000](../tests/reference_generators/transformers/cuda.quadro-rtx-6000.json) | 3 | 72 | 1,024 | 73,728 |
+
+We also ran the full Transformers detector on one device of each type.
+Rust matched all ten cases on each GPU. Four inputs produced different
+green token counts across devices. For `selfhash_positive`, six copies of
+token 14 at vocabulary size 32 yielded six green hits on the laptop and
+none on the Quadro. At a z-score threshold of 3 the laptop classified
+the sequence as watermarked and the Quadro did not.
 
 Other PyTorch versions and GPU geometries have no direct hardware verification.
 The Transformers release range alone cannot establish PyTorch RNG compatibility.
@@ -208,12 +215,12 @@ reads both values. A positive but incorrect capacity can silently change the
 permutation. SelfHash also permutes 1,000,003 entries before scoring any tokens.
 
 For each release listed below we ran the upstream processor and detector
-on CPU with the laptop capacity. We replaced only `torch.randperm` with
+on CPU with both recorded thread capacities. We replaced only `torch.randperm` with
 the [CUDA model](../tests/reference_generators/transformers/cuda_probe.md).
-The 12 processor windows matched the recorded seeds and ordered greenlists.
-All ten [detector replay cases](../tests/fixtures/tokens/transformers/5.27.1/red_green_cuda.json)
-matched across releases and in Rust. This comparison isolates Transformers
-behavior from CUDA kernel and hardware differences.
+For each capacity, all 12 processor windows and ten detector outputs matched
+the corresponding GPU measurements across releases. The original
+[laptop CPU replay](../tests/fixtures/tokens/transformers/5.27.1/red_green_cuda.json)
+also matches the laptop measurements exactly.
 
 ### PyTorch CPU reference results
 

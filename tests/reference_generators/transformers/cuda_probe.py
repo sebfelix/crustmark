@@ -195,6 +195,53 @@ def run(capacity, device):
     return dict(capacity=capacity, permutations=rows, windows=windows), lists
 
 
+def detector_cases(device):
+    """Run the public detector on fixed completions with both seeding schemes."""
+    import torch
+    from transformers import PreTrainedConfig, WatermarkDetector, WatermarkingConfig
+
+    for scheme in ("lefthash", "selfhash"):
+        for label, ids, changes in [
+            ("leading_bos", [1, 7, 11, 13, 7, 11, 17, 0, 127], {}),
+            ("unique", [4, 5, 6, 7] * 3, dict(context_width=3, ignore_repeated_ngrams=True)),
+            ("wide_key", [0, 31, 13, 2, 5, 7], dict(hashing_key=WIDE, context_width=3)),
+            ("large_vocab", [2, 151935, 42, 0, 100000, 9367], dict(vocab_size=151936)),
+            ("positive", [14] * 6, dict(vocab_size=32)),
+        ]:
+            options = dict(
+                seeding_scheme=scheme, vocab_size=128, bos_token_id=1, hashing_key=KEY,
+                context_width=1, greenlist_ratio=0.25, ignore_repeated_ngrams=False,
+                z_threshold=3.0, token_ids=ids,
+            )
+            options.update(changes)
+            config = PreTrainedConfig(
+                vocab_size=options["vocab_size"], bos_token_id=options["bos_token_id"]
+            )
+            watermark = WatermarkingConfig(
+                seeding_scheme=scheme, context_width=options["context_width"],
+                hashing_key=options["hashing_key"], greenlist_ratio=options["greenlist_ratio"],
+            )
+            detector = WatermarkDetector(
+                config, device, watermark, ignore_repeated_ngrams=options["ignore_repeated_ngrams"]
+            )
+            result = detector(
+                torch.tensor([ids], device=device),
+                z_threshold=options["z_threshold"], return_dict=True,
+            )
+            yield {
+                "name": f"{scheme}_{label}",
+                "in": options,
+                "out": dict(
+                    num_scored_tokens=int(result.num_tokens_scored[0]),
+                    num_green_tokens=int(result.num_green_tokens[0]),
+                    green_fraction=float(result.green_fraction[0]),
+                    z_score=float(result.z_score[0]),
+                    p_value=float(result.p_value[0]),
+                    is_watermarked=bool(result.prediction[0]),
+                ),
+            }
+
+
 def check(path):
     """Recompute the probe suite from the GPU geometry, without trusting saved pass flags."""
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -327,6 +374,12 @@ def main():
         for group in ("permutations", "windows"):
             passed = sum(row["ok"] for row in result[group])
             print(f"{group}: {passed}/{len(result[group])} exact matches")
+        # Preserve the low-level measurements if the public detector fails.
+        report["ok"] = False
+        output = args.output or Path("cuda-results.json")
+        save(report, output)
+        report["references"] = list(detector_cases(device))
+        print(f"Recorded {len(report['references'])} detector cases for CPU replay")
         report["ok"] = all(row["ok"] for row in result["permutations"] + result["windows"])
     output = args.output or Path("simulation.json" if args.simulate else "cuda-results.json")
     save(report, output)

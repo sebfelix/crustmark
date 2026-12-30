@@ -2,21 +2,22 @@
 
 The [laptop report](cuda.rtx-pro-1000.json) and [Quadro report](cuda.quadro-rtx-6000.json)
 record Transformers 5.27.1 and PyTorch 2.13.0+cu130 at thread capacities
-30,720 and 73,728. Three Quadro RTX 6000 devices returned identical results.
-The fixture keeps one device entry without its local index. Rust tests read
+30,720 and 73,728. The original permutation and processor measurements
+matched across three Quadros. The full detector ran on one Quadro and
+one laptop GPU, with ten cases per device. Rust tests read
 both reports and the [laptop detector replay fixture](../../fixtures/tokens/transformers/5.27.1/red_green_cuda.json)
 directly. The tests require no CUDA runtime, Python, weights or tokenizer.
 
 ## Run on a separate NVIDIA machine
 
-Copy just [cuda_probe.py](cuda_probe.py). Prefer Python 3.12, CUDA-enabled
-PyTorch 2.13.0 and Transformers 5.27.1. Use a separate environment. For
+Copy just [cuda_probe.py](cuda_probe.py). To match the detector references,
+use Python 3.12, PyTorch 2.13.0+cu130 and Transformers 5.27.1. Use a separate environment. For
 example, on a machine with a CUDA 13-compatible driver and GPU, run the
 following commands in the directory containing the script.
 
 ```sh
 uv venv --python 3.12
-uv pip install --torch-backend=cu130 "torch==2.13.0" "transformers==5.27.1" numpy
+uv pip install --torch-backend=cu130 "torch==2.13.0" "transformers==5.27.1" "numpy==2.5.5"
 .venv/bin/python cuda_probe.py --all-gpus
 ```
 
@@ -45,6 +46,21 @@ device UUID or local paths. Seeds and token IDs are public test values.
    the complete ordered greenlist and repeatability for the same input.
    The input window ends with the candidate for SelfHash and with the
    preceding token for LeftHash.
+4. Run the public Transformers `WatermarkDetector` with CUDA input tensors
+   and a CUDA logits processor. Record the scored and green token counts,
+   green fraction, z-score, p-value and decision for each of ten fixed inputs.
+   These cases need no model weights or text generation.
+
+The device-level `ok` flag covers the permutation and processor comparisons
+and requires the detector run to finish. Verify the recorded detector values
+separately on the CPU with the [replay environment](README.md#reproduce).
+
+```sh
+python -B tests/reference_generators/transformers/cuda_replay.py --report cuda-results-all.json
+```
+
+This checks each device against a replay using its own thread capacity.
+Use the NumPy check below to verify just the permutation and processor data.
 
 The JSON stores fingerprints of the full arrays as little-endian signed
 64-bit integers, mismatch counts and the first differences.
@@ -87,7 +103,7 @@ Run [cuda_replay.py](cuda_replay.py) from the repository root.
 python -B tests/reference_generators/transformers/cuda_replay.py
 ```
 
-The script verifies the GPU report and temporarily replaces `torch.randperm`
+The script verifies both GPU reports and temporarily replaces `torch.randperm`
 with the CUDA model. Both upstream call sites reseed the generator before
 each permutation. The replay uses the generator's initial seed and does
 not model arbitrary sequences of PyTorch RNG calls.
@@ -95,11 +111,12 @@ not model arbitrary sequences of PyTorch RNG calls.
 The installed Transformers processor must reproduce the 12 recorded window
 seeds and complete ordered greenlists. The upstream detector then scores
 five inputs per seeding scheme covering BOS removal, deduplication, wide
-keys, a large vocabulary and a positive control. These detector outputs
-come from CPU replay. Only the probe report contains GPU measurements.
+keys, a large vocabulary and a laptop positive control. The script compares
+all outputs with the corresponding GPU measurements. The `selfhash_positive`
+input scores six green tokens on the laptop and zero on the Quadro.
 
 Repeat the command with each [listed release](README.md#release-comparison).
-To regenerate the detector fixture with Transformers 5.27.1, use
+To regenerate the laptop replay fixture with Transformers 5.27.1, use
 
 ```sh
 python -B tests/reference_generators/transformers/cuda_replay.py --output target/red_green_cuda.json
