@@ -87,9 +87,6 @@ impl Profile {
 #[non_exhaustive]
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
-    /// The provider, release, algorithm, and PRF combination is unsupported.
-    #[error("Could not resolve a valid profile.")]
-    UnsupportedProfile,
     /// The given version of the engine is not supported.
     #[error("Unsupported {engine} release {version}.")]
     UnsupportedRelease {
@@ -251,6 +248,47 @@ mod tests {
                 "{version}"
             );
         }
+    }
+
+    #[test]
+    fn resolution_errors_precede_invalid_detector_settings() {
+        let vllm = Profile::Vllm(VllmProfile {
+            release: VllmRelease::parse("0.37.0").unwrap(),
+            algorithm: Gumbel {
+                prf: Philox,
+                key: 42,
+                context_width: 0,
+                deduplicate_contexts: true,
+            },
+            threshold: 0.0,
+        });
+        assert_eq!(
+            WatermarkDetector::from_profile(&vllm).err(),
+            Some(BuildError::Resolve(ResolveError::UnsupportedRelease {
+                engine: Engine::Vllm,
+                version: Version::new(0, 37, 0),
+            }))
+        );
+
+        // SynthID key validation runs only after the release supports SynthID.
+        let sglang = Profile::Sglang(SglangProfile {
+            release: SglangRelease::V1_0_0,
+            algorithm: SglangAlgorithm::SynthId {
+                keys: vec![],
+                ngram_len: 5,
+                context_history_size: 1024,
+                skip_first_ngram_calls: false,
+            },
+            threshold: 0.0,
+        });
+        assert_eq!(
+            WatermarkDetector::from_profile(&sglang).err(),
+            Some(BuildError::Resolve(ResolveError::UnsupportedAlgorithm {
+                engine: Engine::Sglang,
+                version: Version::new(1, 0, 0),
+                algorithm: "synthid".into(),
+            }))
+        );
     }
 
     #[test]
