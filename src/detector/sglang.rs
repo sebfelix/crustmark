@@ -3,10 +3,7 @@ use crate::context::SglangGumbelContextPolicy;
 use crate::prf::murmur3::{murmur3_words, position_coin, watermark_hash};
 use crate::statistics::binomial_survival;
 use crate::synthid::{SglangSynthIdContextPolicy, compute_hash_iv, synthid_score};
-use crate::{
-    BuildError, ConfigError, ConfigParameter, ResolveError, SglangAlgorithm, SglangProfile,
-    SglangSchemeId,
-};
+use crate::{BuildError, ConfigError, ConfigParameter, SglangAlgorithm, SglangProfile};
 
 /// Scoring keys and context rules for SGLang Gumbel and SynthID detection.
 pub(super) enum SglangDetector {
@@ -31,33 +28,29 @@ impl SglangDetector {
     /// Resolves the scheme and validates its settings before the decision
     /// threshold. SynthID validates the keys while deriving the hash IV.
     pub(super) fn from_profile(profile: &SglangProfile) -> Result<Self, BuildError> {
-        let detector = match (profile.resolve()?, &profile.algorithm) {
-            (
-                SglangSchemeId::GumbelMurmurHash3V1,
-                SglangAlgorithm::Gumbel {
-                    key,
-                    context_window,
-                    max_contexts,
-                    ..
-                },
-            ) => Self::Gumbel {
+        profile.resolve()?;
+
+        let detector = match &profile.algorithm {
+            SglangAlgorithm::Gumbel {
+                key,
+                context_window,
+                max_contexts,
+                ..
+            } => Self::Gumbel {
                 key: *key,
                 context: SglangGumbelContextPolicy {
                     context_window: *context_window,
                     max_contexts: *max_contexts,
                 },
             },
-            (
-                SglangSchemeId::DualKeyGumbelMurmurHash3V1,
-                SglangAlgorithm::DualKeyGumbel {
-                    key_a,
-                    key_b,
-                    mixing_probability,
-                    context_window,
-                    max_contexts,
-                    ..
-                },
-            ) => Self::DualKeyGumbel {
+            SglangAlgorithm::DualKeyGumbel {
+                key_a,
+                key_b,
+                mixing_probability,
+                context_window,
+                max_contexts,
+                ..
+            } => Self::DualKeyGumbel {
                 key_a: *key_a,
                 key_b: *key_b,
                 mixing_probability: *mixing_probability,
@@ -66,15 +59,12 @@ impl SglangDetector {
                     max_contexts: *max_contexts,
                 },
             },
-            (
-                SglangSchemeId::SynthIdV1,
-                SglangAlgorithm::SynthId {
-                    keys,
-                    ngram_len,
-                    context_history_size,
-                    skip_first_ngram_calls,
-                },
-            ) => {
+            SglangAlgorithm::SynthId {
+                keys,
+                ngram_len,
+                context_history_size,
+                skip_first_ngram_calls,
+            } => {
                 let hash_iv = compute_hash_iv(keys)?;
                 Self::SynthId {
                     hash_iv,
@@ -86,7 +76,6 @@ impl SglangDetector {
                     },
                 }
             }
-            _ => return Err(ResolveError::UnsupportedProfile.into()),
         };
 
         detector.validate()?;

@@ -5,7 +5,7 @@ mod token_ids;
 use assertions::assert_relative;
 
 use crustmark::{
-    BuildError, ConfigError, ConfigParameter, Profile, ResolveError, SchemeId,
+    BuildError, ConfigError, ConfigParameter, Engine, Profile, ResolveError, SchemeId,
     TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile,
     TensorRtLlmRelease, TensorRtLlmSchemeId, WatermarkDetector, resolve,
 };
@@ -116,16 +116,16 @@ fn only_the_verified_candidate_is_supported() {
     for version in ["1.4.0rc6", "1.4.0rc8", "1.4.0", "1.4.1"] {
         let mut settings = profile("gumbel", &fixture["references"][0]["in"]);
         settings.release = TensorRtLlmRelease::parse(version).unwrap();
+        let expected = ResolveError::UnsupportedRelease {
+            engine: Engine::TensorRtLlm,
+            version: settings.release.version,
+        };
         let profile = Profile::TensorRtLlm(settings);
         assert_eq!(profile.commit(), None);
-        assert_eq!(
-            resolve(&profile),
-            Err(ResolveError::UnsupportedProfile),
-            "{version}"
-        );
+        assert_eq!(resolve(&profile).unwrap_err(), expected, "{version}");
         assert_eq!(
             WatermarkDetector::from_profile(&profile).err(),
-            Some(BuildError::Resolve(ResolveError::UnsupportedProfile)),
+            Some(BuildError::Resolve(expected)),
             "{version}"
         );
     }

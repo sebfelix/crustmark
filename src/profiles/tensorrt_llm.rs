@@ -1,4 +1,4 @@
-use super::{ResolveError, Version, VersionParseError};
+use super::{Engine, ResolveError, Version, VersionParseError};
 use std::{fmt, str::FromStr};
 
 /// Which contexts TensorRT-LLM searches for repeated token sequences.
@@ -165,10 +165,17 @@ pub struct TensorRtLlmProfile {
 
 impl TensorRtLlmProfile {
     /// Select the TensorRT-LLM scheme for this release, algorithm, and PRF.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolveError::UnsupportedRelease`] for unsupported versions.
     pub(crate) fn resolve(&self) -> Result<TensorRtLlmSchemeId, ResolveError> {
         // Only this candidate has been verified while stable support is pending.
         if self.release != TensorRtLlmRelease::V1_4_0_RC7 {
-            return Err(ResolveError::UnsupportedProfile);
+            return Err(ResolveError::UnsupportedRelease {
+                engine: Engine::TensorRtLlm,
+                version: self.release.version,
+            });
         }
         match &self.algorithm {
             TensorRtLlmAlgorithm::Gumbel {
