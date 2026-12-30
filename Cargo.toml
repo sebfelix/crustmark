@@ -2,6 +2,7 @@
 name = "crustmark"
 version = "0.2.0"
 edition = "2024"
+rust-version = "1.95.0"
 description = "Detect Gumbel, SynthID and Red-Green watermarks in token IDs or text from vLLM, SGLang, TensorRT-LLM and Transformers."
 repository = "https://github.com/sebfelix/crustmark"
 readme = "README.md"
