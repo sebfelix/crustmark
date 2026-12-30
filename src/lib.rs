@@ -227,8 +227,8 @@ pub use text::TextDetector;
 pub use text::{TextBuildError, TokenizerSpec};
 
 pub use profiles::{
-    Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile, SglangRelease,
-    SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
+    Engine, Profile, ResolveError, SchemeId, SglangAlgorithm, SglangPrf, SglangProfile,
+    SglangRelease, SglangSchemeId, TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf,
     TensorRtLlmProfile, TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersAlgorithm,
     TransformersPrf, TransformersProfile, TransformersRelease, TransformersSchemeId,
     TransformersSeedingScheme, Version, VersionParseError, VllmAlgorithm, VllmPrf, VllmProfile,

@@ -4,11 +4,8 @@ use crate::key_derivation::{
     DUAL_KEY_GUMBEL_DOMAIN_A, DUAL_KEY_GUMBEL_DOMAIN_B, derive_domain_key,
 };
 use crate::prf::vllm::philox_word;
-use crate::statistics::{gamma_survival, gamma_survival_integer_shape};
-use crate::{
-    BuildError, ConfigError, ConfigParameter, ResolveError, VllmAlgorithm, VllmProfile,
-    VllmSchemeId,
-};
+use crate::statistics::gamma_survival;
+use crate::{BuildError, ConfigError, ConfigParameter, VllmAlgorithm, VllmProfile};
 
 /// Scoring keys and context policy for vLLM Gumbel-max detection.
 pub(super) enum VllmDetector {
@@ -26,34 +23,30 @@ pub(super) enum VllmDetector {
 
 impl VllmDetector {
     /// Resolves the scheme, derives both scoring keys for dual-key profiles
-    /// and validates the algorithm settings. The parent detector checks the threshold.
+    /// and validates the algorithm settings before the decision threshold.
     pub(super) fn from_profile(profile: &VllmProfile) -> Result<Self, BuildError> {
-        let detector = match (profile.resolve()?, &profile.algorithm) {
-            (
-                VllmSchemeId::GumbelPhiloxV1,
-                VllmAlgorithm::Gumbel {
-                    key,
-                    context_width,
-                    deduplicate_contexts,
-                    ..
-                },
-            ) => Self::Gumbel {
+        profile.resolve()?;
+
+        let detector = match &profile.algorithm {
+            VllmAlgorithm::Gumbel {
+                key,
+                context_width,
+                deduplicate_contexts,
+                ..
+            } => Self::Gumbel {
                 key: *key,
                 context: VllmContextPolicy {
                     context_width: *context_width,
                     deduplicate_contexts: *deduplicate_contexts,
                 },
             },
-            (
-                VllmSchemeId::DualKeyGumbelPhiloxV1,
-                VllmAlgorithm::DualKeyGumbel {
-                    key,
-                    alpha,
-                    context_width,
-                    deduplicate_contexts,
-                    ..
-                },
-            ) => Self::DualKeyGumbel {
+            VllmAlgorithm::DualKeyGumbel {
+                key,
+                alpha,
+                context_width,
+                deduplicate_contexts,
+                ..
+            } => Self::DualKeyGumbel {
                 key_a: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_A, *key),
                 key_b: derive_domain_key(DUAL_KEY_GUMBEL_DOMAIN_B, *key),
                 alpha: *alpha,
@@ -62,10 +55,10 @@ impl VllmDetector {
                     deduplicate_contexts: *deduplicate_contexts,
                 },
             },
-            _ => return Err(ResolveError::UnsupportedProfile.into()),
         };
 
         detector.validate()?;
+        ConfigParameter::Threshold.validate_open_probability(profile.threshold)?;
         Ok(detector)
     }
 
@@ -136,9 +129,5 @@ fn dual_key_p_value(alpha: f64, score: f64, num_scored_tokens: usize) -> f64 {
     let variance = (1.0 - alpha).powi(2) + alpha.powi(2);
     let scaled_score = score / variance;
     let shape = num_scored_tokens as f64 / variance;
-    if matches!(alpha, 0.0 | 0.5 | 1.0) {
-        gamma_survival_integer_shape(scaled_score, shape.round() as usize)
-    } else {
-        gamma_survival(scaled_score, shape)
-    }
+    gamma_survival(scaled_score, shape)
 }

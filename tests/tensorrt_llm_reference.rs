@@ -1,5 +1,11 @@
+#[path = "common/assertions.rs"]
+mod assertions;
+#[path = "common/token_ids.rs"]
+mod token_ids;
+use assertions::assert_relative;
+
 use crustmark::{
-    BuildError, ConfigError, ConfigParameter, Profile, ResolveError, SchemeId,
+    BuildError, ConfigError, ConfigParameter, Engine, Profile, ResolveError, SchemeId,
     TensorRtLlmAlgorithm, TensorRtLlmDeduplication, TensorRtLlmPrf, TensorRtLlmProfile,
     TensorRtLlmRelease, TensorRtLlmSchemeId, WatermarkDetector, resolve,
 };
@@ -69,7 +75,7 @@ fn check_fixture(json: &str, name: &str, scheme: TensorRtLlmSchemeId, count: usi
         assert_eq!(profile.commit(), Some(data["commit"].as_str().unwrap()));
         assert_eq!(resolve(&profile), Ok(SchemeId::TensorRtLlm(scheme)));
         let detector = WatermarkDetector::from_profile(&profile).unwrap();
-        let ids: Vec<u32> = from_value(input["token_ids"].clone()).unwrap();
+        let ids = token_ids::token_ids(input, &label);
         let prompt: Option<Vec<u32>> = from_value(input["prompt_token_ids"].clone()).unwrap();
         let result = match prompt {
             None => detector.detect(&ids),
@@ -85,16 +91,13 @@ fn check_result(result: crustmark::Detection, expected: &Value, length: usize, l
     assert_eq!(result.is_watermarked, expected["is_watermarked"], "{label}");
     for (field, actual) in [("score", result.score), ("p_value", result.p_value)] {
         let reference = expected[field].as_f64().unwrap();
-        assert!(
-            (actual - reference).abs() <= 1e-12 * reference.abs(),
-            "{label} {field}: expected {reference}, got {actual}"
-        );
+        assert_relative(actual, reference, 1e-12, &format!("{label} {field}"));
     }
 }
 
 #[test]
 fn gumbel_matches_tensorrt_llm() {
-    check_fixture(SINGLE, "gumbel", TensorRtLlmSchemeId::GumbelPhiloxV1, 22);
+    check_fixture(SINGLE, "gumbel", TensorRtLlmSchemeId::GumbelPhiloxV1, 25);
 }
 
 #[test]
@@ -103,7 +106,7 @@ fn gumbel_dual_key_matches_tensorrt_llm() {
         DUAL,
         "gumbel_dual_key",
         TensorRtLlmSchemeId::GumbelDualKeyPhiloxV1,
-        32,
+        35,
     );
 }
 
@@ -113,16 +116,16 @@ fn only_the_verified_candidate_is_supported() {
     for version in ["1.4.0rc6", "1.4.0rc8", "1.4.0", "1.4.1"] {
         let mut settings = profile("gumbel", &fixture["references"][0]["in"]);
         settings.release = TensorRtLlmRelease::parse(version).unwrap();
+        let expected = ResolveError::UnsupportedRelease {
+            engine: Engine::TensorRtLlm,
+            version: settings.release.version,
+        };
         let profile = Profile::TensorRtLlm(settings);
         assert_eq!(profile.commit(), None);
-        assert_eq!(
-            resolve(&profile),
-            Err(ResolveError::UnsupportedProfile),
-            "{version}"
-        );
+        assert_eq!(resolve(&profile).unwrap_err(), expected, "{version}");
         assert_eq!(
             WatermarkDetector::from_profile(&profile).err(),
-            Some(BuildError::Resolve(ResolveError::UnsupportedProfile)),
+            Some(BuildError::Resolve(expected)),
             "{version}"
         );
     }

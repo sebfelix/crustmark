@@ -977,6 +977,546 @@
       }
     },
     {
+      "name": "wrong_key_alpha_0.0",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "token_ids": [20, 1, 13, 39, 56, 45, 45, 62, 13, 29, 51, 27, 2, 4, 55, 0, 31, 5, 26, 39, 62, 10, 38, 40, 36, 32, 53, 6, 53, 6, 18, 7, 42, 56, 31, 39, 37, 9, 55, 15],
+        "p_value_threshold": 0.01,
+        "alpha": 0.0
+      },
+      "out": {
+        "score": 24.857977771799316,
+        "p_value": 0.996863916457405,
+        "num_scored_tokens": 40,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "wrong_key_alpha_0.1",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "token_ids": [20, 1, 13, 39, 56, 45, 45, 62, 13, 29, 51, 27, 2, 4, 55, 0, 31, 5, 26, 39, 62, 10, 38, 40, 36, 32, 53, 6, 53, 6, 18, 7, 42, 56, 31, 39, 37, 9, 55, 15],
+        "p_value_threshold": 0.01,
+        "alpha": 0.1
+      },
+      "out": {
+        "score": 26.17149232352972,
+        "p_value": 0.9967165010795983,
+        "num_scored_tokens": 40,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "wrong_key_alpha_0.2",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "token_ids": [20, 1, 13, 39, 56, 45, 45, 62, 13, 29, 51, 27, 2, 4, 55, 0, 31, 5, 26, 39, 62, 10, 38, 40, 36, 32, 53, 6, 53, 6, 18, 7, 42, 56, 31, 39, 37, 9, 55, 15],
+        "p_value_threshold": 0.01,
+        "alpha": 0.2
+      },
+      "out": {
+        "score": 27.48500687526012,
+        "p_value": 0.9961384318841328,
+        "num_scored_tokens": 40,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "wrong_key_alpha_0.5",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "token_ids": [20, 1, 13, 39, 56, 45, 45, 62, 13, 29, 51, 27, 2, 4, 55, 0, 31, 5, 26, 39, 62, 10, 38, 40, 36, 32, 53, 6, 53, 6, 18, 7, 42, 56, 31, 39, 37, 9, 55, 15],
+        "p_value_threshold": 0.01,
+        "alpha": 0.5
+      },
+      "out": {
+        "score": 31.425550530451307,
+        "p_value": 0.9791497992785383,
+        "num_scored_tokens": 40,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "wrong_key_alpha_0.8",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "token_ids": [20, 1, 13, 39, 56, 45, 45, 62, 13, 29, 51, 27, 2, 4, 55, 0, 31, 5, 26, 39, 62, 10, 38, 40, 36, 32, 53, 6, 53, 6, 18, 7, 42, 56, 31, 39, 37, 9, 55, 15],
+        "p_value_threshold": 0.01,
+        "alpha": 0.8
+      },
+      "out": {
+        "score": 35.3660941856425,
+        "p_value": 0.8109578048929676,
+        "num_scored_tokens": 40,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "wrong_key_alpha_1.0",
+      "in": {
+        "prf": "philox",
+        "key": 43,
+        "deduplicate_contexts": true,
+        "context_width": 4,
+        "token_ids": [20, 1, 13, 39, 56, 45, 45, 62, 13, 29, 51, 27, 2, 4, 55, 0, 31, 5, 26, 39, 62, 10, 38, 40, 36, 32, 53, 6, 53, 6, 18, 7, 42, 56, 31, 39, 37, 9, 55, 15],
+        "p_value_threshold": 0.01,
+        "alpha": 1.0
+      },
+      "out": {
+        "score": 37.993123289103295,
+        "p_value": 0.6063520074700952,
+        "num_scored_tokens": 40,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "relaxed_threshold_alpha_0.0",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "p_value_threshold": 0.75,
+        "alpha": 0.0
+      },
+      "out": {
+        "score": 4.789051663244175,
+        "p_value": 0.47825347906764226,
+        "num_scored_tokens": 5,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "relaxed_threshold_alpha_0.1",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "p_value_threshold": 0.75,
+        "alpha": 0.1
+      },
+      "out": {
+        "score": 4.675252649246964,
+        "p_value": 0.5110813219010863,
+        "num_scored_tokens": 5,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "relaxed_threshold_alpha_0.2",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "p_value_threshold": 0.75,
+        "alpha": 0.2
+      },
+      "out": {
+        "score": 4.561453635249754,
+        "p_value": 0.5481369686390525,
+        "num_scored_tokens": 5,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "relaxed_threshold_alpha_0.5",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "p_value_threshold": 0.75,
+        "alpha": 0.5
+      },
+      "out": {
+        "score": 4.220056593258123,
+        "p_value": 0.6607368130021263,
+        "num_scored_tokens": 5,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "relaxed_threshold_alpha_0.8",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "p_value_threshold": 0.75,
+        "alpha": 0.8
+      },
+      "out": {
+        "score": 3.8786595512664923,
+        "p_value": 0.703649640535757,
+        "num_scored_tokens": 5,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "relaxed_threshold_alpha_1.0",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "token_ids": [7, 11, 13, 7, 11, 17],
+        "p_value_threshold": 0.75,
+        "alpha": 1.0
+      },
+      "out": {
+        "score": 3.6510615232720713,
+        "p_value": 0.6966479006609824,
+        "num_scored_tokens": 5,
+        "is_watermarked": true
+      }
+    },
+    {
+      "name": "max_context_width_alpha_0.0",
+      "in": {
+        "prf": "philox",
+        "key": 9223372036854775808,
+        "deduplicate_contexts": true,
+        "context_width": 256,
+        "p_value_threshold": 0.01,
+        "alpha": 0.0,
+        "token_ids_range_end": 260
+      },
+      "out": {
+        "score": 259.9937069114515,
+        "p_value": 0.49190836013901157,
+        "num_scored_tokens": 260,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "max_context_width_alpha_0.1",
+      "in": {
+        "prf": "philox",
+        "key": 9223372036854775808,
+        "deduplicate_contexts": true,
+        "context_width": 256,
+        "p_value_threshold": 0.01,
+        "alpha": 0.1,
+        "token_ids_range_end": 260
+      },
+      "out": {
+        "score": 262.790273677646,
+        "p_value": 0.4171765812956667,
+        "num_scored_tokens": 260,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "max_context_width_alpha_0.2",
+      "in": {
+        "prf": "philox",
+        "key": 9223372036854775808,
+        "deduplicate_contexts": true,
+        "context_width": 256,
+        "p_value_threshold": 0.01,
+        "alpha": 0.2,
+        "token_ids_range_end": 260
+      },
+      "out": {
+        "score": 265.58684044384046,
+        "p_value": 0.33206599855340097,
+        "num_scored_tokens": 260,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "max_context_width_alpha_0.5",
+      "in": {
+        "prf": "philox",
+        "key": 9223372036854775808,
+        "deduplicate_contexts": true,
+        "context_width": 256,
+        "p_value_threshold": 0.01,
+        "alpha": 0.5,
+        "token_ids_range_end": 260
+      },
+      "out": {
+        "score": 273.9765407424238,
+        "p_value": 0.11140756636222504,
+        "num_scored_tokens": 260,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "max_context_width_alpha_0.8",
+      "in": {
+        "prf": "philox",
+        "key": 9223372036854775808,
+        "deduplicate_contexts": true,
+        "context_width": 256,
+        "p_value_threshold": 0.01,
+        "alpha": 0.8,
+        "token_ids_range_end": 260
+      },
+      "out": {
+        "score": 282.36624104100724,
+        "p_value": 0.04915728635173446,
+        "num_scored_tokens": 260,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "max_context_width_alpha_1.0",
+      "in": {
+        "prf": "philox",
+        "key": 9223372036854775808,
+        "deduplicate_contexts": true,
+        "context_width": 256,
+        "p_value_threshold": 0.01,
+        "alpha": 1.0,
+        "token_ids_range_end": 260
+      },
+      "out": {
+        "score": 287.9593745733962,
+        "p_value": 0.0449489432085995,
+        "num_scored_tokens": 260,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024_alpha_0.0",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.0,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1033.3932212657728,
+        "p_value": 0.38092421724374803,
+        "num_scored_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024_alpha_0.1",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.1,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1037.2235761933753,
+        "p_value": 0.3213895269107115,
+        "num_scored_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024_alpha_0.2",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.2,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1041.0539311209775,
+        "p_value": 0.25742519277216086,
+        "num_scored_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024_alpha_0.5",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.5,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1052.5449959037846,
+        "p_value": 0.10431594802675587,
+        "num_scored_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024_alpha_0.8",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.8,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1064.0360606865918,
+        "p_value": 0.06597682562308783,
+        "num_scored_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_1024_alpha_1.0",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": true,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 1.0,
+        "token_ids_range_end": 1024
+      },
+      "out": {
+        "score": 1071.6967705417967,
+        "p_value": 0.06965465886424882,
+        "num_scored_tokens": 1024,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096_alpha_0.0",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": false,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.0,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4145.736456825689,
+        "p_value": 0.21792746422422327,
+        "num_scored_tokens": 4096,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096_alpha_0.1",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": false,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.1,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4153.219858129458,
+        "p_value": 0.16170494502706412,
+        "num_scored_tokens": 4096,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096_alpha_0.2",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": false,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.2,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4160.703259433227,
+        "p_value": 0.11049571535100736,
+        "num_scored_tokens": 4096,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096_alpha_0.5",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": false,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.5,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4183.1534633445335,
+        "p_value": 0.027681150156170516,
+        "num_scored_tokens": 4096,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096_alpha_0.8",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": false,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 0.8,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4205.603667255842,
+        "p_value": 0.019564577577779182,
+        "num_scored_tokens": 4096,
+        "is_watermarked": false
+      }
+    },
+    {
+      "name": "sequence_4096_alpha_1.0",
+      "in": {
+        "prf": "philox",
+        "key": 42,
+        "deduplicate_contexts": false,
+        "context_width": 2,
+        "p_value_threshold": 0.01,
+        "alpha": 1.0,
+        "token_ids_range_end": 4096
+      },
+      "out": {
+        "score": 4220.570469863379,
+        "p_value": 0.026666191310571418,
+        "num_scored_tokens": 4096,
+        "is_watermarked": false
+      }
+    },
+    {
       "name": "alternating_keys_positive_alpha_0.0",
       "in": {
         "prf": "philox",

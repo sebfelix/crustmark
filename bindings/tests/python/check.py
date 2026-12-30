@@ -121,6 +121,8 @@ def compare(detector, case, label):
     tolerance = 1e-11 if case["name"] == "default_limit" else 1e-12
     if "num_scored_tokens" in output and options.get("alpha") not in (None, 0, 0.5, 1):
         tolerance = 2e-9
+    elif "num_scored_tokens" in output and "z_score" not in output and count >= 1024:
+        tolerance = 5e-11
     for field, tol in [("score", 1e-12), ("p_value", tolerance)]:
         actual = getattr(result, field)
         CHECK.assertTrue(
@@ -141,6 +143,8 @@ def check_backend():
             check_release_range(fixture)
             checked.add(pair)
         for case in fixture["references"]:
+            if "token_ids_range_end" in case["in"]:
+                case["in"]["token_ids"] = list(range(case["in"].pop("token_ids_range_end")))
             profile = profile_for(fixture, case["in"])
             CHECK.assertIsInstance(cm.resolve(profile), cm.SchemeId)
             detector = cm.WatermarkDetector.from_profile(profile)
@@ -149,21 +153,22 @@ def check_backend():
     CHECK.assertEqual(
         dict(counts),
         {
-            ("vllm", "gumbel"): 63,
-            ("vllm", "dual_key_gumbel"): 420,
-            ("transformers", "red_green"): 36,
+            ("vllm", "gumbel"): 98,
+            ("vllm", "dual_key_gumbel"): 630,
+            ("transformers", "red_green"): 40,
             ("sglang", "gumbel"): 64,
             ("sglang", "dual_key_gumbel"): 80,
             ("sglang", "synthid"): 11,
-            ("tensorrt_llm", "gumbel"): 22,
-            ("tensorrt_llm", "gumbel_dual_key"): 32,
+            ("tensorrt_llm", "gumbel"): 25,
+            ("tensorrt_llm", "gumbel_dual_key"): 35,
         },
     )
     qwen_count = check_qwen_tokens()
     check_boundaries()
     check_parsing()
-    check_cuda_capacity()
-    print(f"{cm.__name__}: {sum(counts.values()) + qwen_count} reference cases and boundary checks passed")
+    cuda_count = check_cuda_capacity()
+    total = sum(counts.values()) + qwen_count + cuda_count
+    print(f"{cm.__name__}: {total} reference cases and boundary checks passed")
 
 
 def check_qwen_tokens():
@@ -182,19 +187,32 @@ def check_cuda_capacity():
     CHECK.assertIsNone(cm.TransformersPrf.TORCH_CPU_MT19937.torch_cuda_philox_payload)
     fixture = json.loads((FIXTURES / "transformers/5.27.1/red_green_cuda.json").read_text())
     options = dict(fixture["references"][0]["in"], vocab_size=151_936)
+    recordings = FIXTURES.parents[1] / "reference_generators/transformers"
+    count = 0
+    for name, capacity in [("rtx-pro-1000", 30_720), ("quadro-rtx-6000", 73_728)]:
+        recording = json.loads((recordings / f"cuda.{name}.json").read_text())
+        CHECK.assertEqual(recording["transformers"], fixture["version"])
+        CHECK.assertEqual(recording["capacity"], capacity)
+        CHECK.assertEqual(len(recording["references"]), 10)
+        for case in recording["references"]:
+            profile = profile_for(dict(fixture, thread_capacity=capacity), case["in"])
+            compare(cm.WatermarkDetector.from_profile(profile), case, f"{name} {case['name']}")
+            count += 1
+
     # The same two targets swap membership between the recorded GPUs.
     for capacity, green, red in [(30_720, 151_437, 138_616), (73_728, 138_616, 151_437)]:
         prf = cm.TransformersPrf.torch_cuda_philox(capacity)
         CHECK.assertEqual(prf.torch_cuda_philox_payload, {"thread_capacity": capacity})
         profile = profile_for(dict(fixture, thread_capacity=capacity), options)
         detector = cm.WatermarkDetector.from_profile(profile)
-        for token, count in [(green, 1), (red, 0)]:
+        for token, expected_green in [(green, 1), (red, 0)]:
             result = detector.detect([3, token])
             CHECK.assertEqual(result.num_scored_tokens, 1)
-            CHECK.assertEqual(result.details.red_green["num_green_tokens"], count)
+            CHECK.assertEqual(result.details.red_green["num_green_tokens"], expected_green)
     profile = profile_for(dict(fixture, thread_capacity=0), options)
     with CHECK.assertRaises(cm.BuildConfigError):
         cm.WatermarkDetector.from_profile(profile)
+    return count
 
 
 def check_parsing():
@@ -234,10 +252,21 @@ def check_release_range(fixture):
             CHECK.assertIsInstance(cm.resolve(profile), cm.SchemeId)
             cm.WatermarkDetector.from_profile(profile).detect(options["token_ids"])
         else:
-            with CHECK.assertRaises(cm.UnsupportedProfileError):
+            with CHECK.assertRaises(cm.UnsupportedReleaseError) as direct:
                 cm.resolve(profile)
-            with CHECK.assertRaises(cm.BuildError):
+            with CHECK.assertRaises(cm.ResolveError) as wrapped:
                 cm.WatermarkDetector.from_profile(profile)
+            CHECK.assertIn(version, str(direct.exception))
+            CHECK.assertEqual(str(wrapped.exception), str(direct.exception))
+    if fixture["algorithm"] == "synthid":
+        release = cm.SglangRelease.parse("1.0.0")
+        profile = profile_for(dict(fixture, version="1.0.0", commit=release.commit()), options)
+        with CHECK.assertRaises(cm.UnsupportedAlgorithmError) as direct:
+            cm.resolve(profile)
+        CHECK.assertEqual(direct.exception.algorithm, "synthid")
+        with CHECK.assertRaises(cm.ResolveError) as wrapped:
+            cm.WatermarkDetector.from_profile(profile)
+        CHECK.assertEqual(str(wrapped.exception), str(direct.exception))
 
 
 def dual_detector(threshold=0.01, **overrides):
@@ -284,6 +313,16 @@ def check_boundaries():
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: detector.detect([1, 2, 3]).score, range(20)))
     CHECK.assertEqual(len(set(results)), 1)
+
+    release = cm.VllmRelease.parse("0.36.0")
+    for width in (0, 1, 256, 257):
+        algorithm = cm.VllmAlgorithm.gumbel(cm.VllmPrf.PHILOX, 42, width, True)
+        profile = cm.Profile.from_vllm(cm.VllmProfile(release, algorithm, 0.01))
+        if width in (1, 256):
+            cm.WatermarkDetector.from_profile(profile)
+        else:
+            with CHECK.assertRaises(cm.BuildConfigError):
+                cm.WatermarkDetector.from_profile(profile)
 
     algorithm = cm.VllmAlgorithm.gumbel(cm.VllmPrf.PHILOX, 42, 2, True)
     with CHECK.assertRaises(TypeError):

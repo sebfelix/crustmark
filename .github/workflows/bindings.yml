@@ -8,6 +8,7 @@ on:
       - "bindings/**"
       - "src/**"
       - "tests/fixtures/**"
+      - "tests/reference_generators/transformers/cuda.*.json"
       - "Cargo.toml"
       - ".github/workflows/bindings.yml"
   push:
@@ -16,6 +17,7 @@ on:
       - "bindings/**"
       - "src/**"
       - "tests/fixtures/**"
+      - "tests/reference_generators/transformers/cuda.*.json"
       - "Cargo.toml"
       - ".github/workflows/bindings.yml"
 

@@ -113,6 +113,7 @@ def cases(prf, dual):
     prompt = {"deduplicate_contexts": "all", "prompt_token_ids": [7, 11, 99]}
     for name, changes in [
         ("basic", {}),
+        ("relaxed_threshold", {"p_value_threshold": 0.75}),
         ("empty", {"token_ids": []}),
         ("shorter_than_window", {"token_ids": [1]}),
         ("exact_window", {"token_ids": [1, 2]}),
@@ -134,6 +135,16 @@ def cases(prf, dual):
         ("max_width", {"context_width": 64, "token_ids": list(range(70))}),
     ]:
         yield name, default | changes
+
+    # An empty prompt scores the entire sequence, including the first two positions.
+    sequence = default.copy()
+    del sequence["token_ids"]
+    for length, policy in [(1024, "single_turn"), (4096, "none")]:
+        yield f"sequence_{length}", sequence | {
+            "token_ids_range_end": length,
+            "prompt_token_ids": [],
+            "deduplicate_contexts": policy,
+        }
 
     # For identical tokens, alpha affects generation only.
     if dual:
@@ -161,7 +172,10 @@ def cases(prf, dual):
 def references(det, prf, algorithm):
     for name, params in cases(prf, algorithm == "gumbel_dual_key"):
         options = params.copy()
-        ids = options.pop("token_ids")
+        if "token_ids_range_end" in options:
+            ids = list(range(options.pop("token_ids_range_end")))
+        else:
+            ids = options.pop("token_ids")
         prompt = options.pop("prompt_token_ids")
         threshold = options.pop("p_value_threshold")
         config = det.WatermarkConfig(algorithm=algorithm, **options)

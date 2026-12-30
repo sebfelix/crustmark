@@ -1,8 +1,10 @@
 use super::Evaluation;
 use crate::context::TensorRtLlmContextPolicy;
 use crate::prf::tensorrt_llm::{context_seed, philox_uniform, secondary_key};
-use crate::statistics::gamma_survival_integer_shape;
-use crate::{BuildError, TensorRtLlmAlgorithm, TensorRtLlmProfile, TensorRtLlmSchemeId};
+use crate::statistics::gamma_survival;
+use crate::{
+    BuildError, ConfigParameter, TensorRtLlmAlgorithm, TensorRtLlmProfile, TensorRtLlmSchemeId,
+};
 
 /// Scoring keys and validated context policy for TensorRT-LLM Gumbel detection.
 pub(super) struct TensorRtLlmDetector {
@@ -13,7 +15,7 @@ pub(super) struct TensorRtLlmDetector {
 
 impl TensorRtLlmDetector {
     /// Derives the secondary key for dual-key profiles and checks the context
-    /// width and history limit before the parent detector validates the threshold.
+    /// width and history limit before validating the decision threshold.
     pub(super) fn from_profile(profile: &TensorRtLlmProfile) -> Result<Self, BuildError> {
         let (TensorRtLlmAlgorithm::Gumbel {
             key,
@@ -44,6 +46,7 @@ impl TensorRtLlmDetector {
         };
 
         detector.context.validate()?;
+        ConfigParameter::Threshold.validate_open_probability(profile.threshold)?;
         Ok(detector)
     }
 
@@ -62,7 +65,7 @@ impl TensorRtLlmDetector {
                 secondary += score(key, context, token);
             }
         }
-        let p_primary = gamma_survival_integer_shape(primary, count);
+        let p_primary = gamma_survival(primary, count as f64);
         if self.secondary.is_none() || count == 0 {
             return Evaluation::new(count, primary, p_primary);
         }
@@ -70,7 +73,7 @@ impl TensorRtLlmDetector {
         // NVIDIA tests the primary key alone and both keys together. Report
         // the winning test's score per key and correct for the two tests.
         let combined = primary + secondary;
-        let p_both = gamma_survival_integer_shape(combined, 2 * count);
+        let p_both = gamma_survival(combined, 2.0 * count as f64);
         let (score, p) = if p_primary <= p_both {
             (primary, p_primary)
         } else {

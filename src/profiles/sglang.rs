@@ -1,4 +1,4 @@
-use super::{ResolveError, Version, VersionParseError};
+use super::{Engine, ResolveError, Version, VersionParseError};
 use std::{fmt, ops::Range, str::FromStr};
 
 const RELEASES_0_5: Range<Version> = Version::new(0, 5, 22)..Version::new(0, 6, 0);
@@ -6,7 +6,7 @@ const RELEASES_1_0: Range<Version> = Version::new(1, 0, 0)..Version::new(1, 1, 0
 const SYNTH_ID_RELEASES: Range<Version> = Version::new(1, 0, 1)..Version::new(1, 1, 0);
 
 /// An exact SGLang release. [`crate::resolve`] checks profile compatibility.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SglangRelease {
     /// Upstream version, including the patch and any release candidate number.
     pub version: Version,
@@ -195,7 +195,7 @@ pub enum SglangPrf {
 
 /// SGLang watermarking schemes supported by Crustmark.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SglangSchemeId {
     /// Aaronson-Gumbel with MurmurHash3.
     GumbelMurmurHash3V1,
@@ -211,7 +211,7 @@ pub enum SglangSchemeId {
 /// the first `context_window` generated tokens supply context only.
 /// SynthID starts with a zero-filled context, ignores the prompt, and
 /// checks for repeated contexts within a bounded history.
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SglangProfile {
     /// SGLang release used for generation.
     pub release: SglangRelease,
@@ -223,10 +223,19 @@ pub struct SglangProfile {
 
 impl SglangProfile {
     /// Select the SGLang scheme for this release, algorithm, and PRF.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolveError::UnsupportedRelease`] for unsupported versions.
+    /// Returns [`ResolveError::UnsupportedAlgorithm`] for SynthID on an earlier
+    /// supported release that only provides Gumbel detection.
     pub(crate) fn resolve(&self) -> Result<SglangSchemeId, ResolveError> {
         let version = self.release.version;
         if !version.in_stable_range(RELEASES_0_5) && !version.in_stable_range(RELEASES_1_0) {
-            return Err(ResolveError::UnsupportedProfile);
+            return Err(ResolveError::UnsupportedRelease {
+                engine: Engine::Sglang,
+                version,
+            });
         }
         match &self.algorithm {
             SglangAlgorithm::Gumbel {
@@ -239,7 +248,11 @@ impl SglangProfile {
             } => Ok(SglangSchemeId::DualKeyGumbelMurmurHash3V1),
             SglangAlgorithm::SynthId { .. } => {
                 if !version.in_stable_range(SYNTH_ID_RELEASES) {
-                    return Err(ResolveError::UnsupportedProfile);
+                    return Err(ResolveError::UnsupportedAlgorithm {
+                        engine: Engine::Sglang,
+                        version,
+                        algorithm: self.algorithm.to_string(),
+                    });
                 }
                 Ok(SglangSchemeId::SynthIdV1)
             }

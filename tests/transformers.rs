@@ -1,6 +1,6 @@
 use crustmark::{
-    BuildError, ConfigError, ConfigParameter, DetectionDetails, Profile, ResolveError, SchemeId,
-    TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
+    BuildError, ConfigError, ConfigParameter, DetectionDetails, Engine, Profile, ResolveError,
+    SchemeId, TransformersAlgorithm, TransformersPrf, TransformersProfile, TransformersRelease,
     TransformersSchemeId, TransformersSeedingScheme, WatermarkDetector, p_value_from_z_score,
     resolve,
 };
@@ -147,17 +147,15 @@ fn unsupported_versions_parse_but_fail_resolution_and_detector_construction() {
     for version in ["5.22.2", "5.27.1rc1", "5.28.0rc1", "5.28.0"] {
         let mut settings = settings(TransformersSeedingScheme::LeftHash);
         settings.release = TransformersRelease::parse(version).unwrap();
+        let expected = ResolveError::UnsupportedRelease {
+            engine: Engine::Transformers,
+            version: settings.release.version,
+        };
         let profile = Profile::Transformers(settings);
+        assert_eq!(resolve(&profile).unwrap_err(), expected, "{version}");
         assert_eq!(
-            resolve(&profile),
-            Err(ResolveError::UnsupportedProfile),
-            "{version}"
-        );
-        assert!(
-            matches!(
-                WatermarkDetector::from_profile(&profile),
-                Err(BuildError::Resolve(ResolveError::UnsupportedProfile))
-            ),
+            WatermarkDetector::from_profile(&profile).err(),
+            Some(BuildError::Resolve(expected)),
             "{version}"
         );
     }

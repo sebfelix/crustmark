@@ -1,3 +1,7 @@
+#[path = "common/assertions.rs"]
+mod assertions;
+use assertions::assert_relative;
+
 use crustmark::{
     Detection, DetectionDetails, Profile, TransformersAlgorithm, TransformersPrf,
     TransformersProfile, TransformersRelease, WatermarkDetector, p_value_from_z_score,
@@ -63,27 +67,43 @@ fn check(result: Detection, case: &Value) {
         ("p_value", result.p_value),
     ] {
         let reference = expected[field].as_f64().unwrap();
-        assert!(
-            (actual - reference).abs() <= 1e-12 * reference.abs(),
-            "{name}: {field} expected {reference:e}, got {actual:e}"
-        );
+        assert_relative(actual, reference, 1e-12, &format!("{name} {field}"));
     }
 }
 
 #[test]
 fn token_cases_match_transformers_cpu() {
-    check_token_cases(fixture(TOKENS, "cpu"), TransformersPrf::TorchCpuMt19937, 26);
+    check_token_cases(fixture(TOKENS, "cpu"), TransformersPrf::TorchCpuMt19937, 30);
 }
 
 #[test]
-fn token_cases_match_transformers_with_replayed_cuda_permutations() {
-    let data = fixture(CUDA, "cuda_replay");
-    let thread_capacity = from_value(data["thread_capacity"].clone()).unwrap();
-    check_token_cases(
-        data,
-        TransformersPrf::TorchCudaPhilox { thread_capacity },
-        10,
-    );
+fn token_cases_match_transformers_on_both_cuda_devices() {
+    let replay = fixture(CUDA, "cuda_replay");
+    let laptop: Value = serde_json::from_str(include_str!(
+        "reference_generators/transformers/cuda.rtx-pro-1000.json"
+    ))
+    .unwrap();
+    let quadro: Value = serde_json::from_str(include_str!(
+        "reference_generators/transformers/cuda.quadro-rtx-6000.json"
+    ))
+    .unwrap();
+
+    // The independently recorded CPU replay used the laptop's thread capacity.
+    assert_eq!(laptop["capacity"], replay["thread_capacity"]);
+    assert_eq!(laptop["references"], replay["references"]);
+    for (report, thread_capacity) in [(laptop, 30_720), (quadro, 73_728)] {
+        assert_eq!(report["capacity"], thread_capacity);
+        let cases = report["references"].as_array().unwrap();
+        for (case, baseline) in cases.iter().zip(replay["references"].as_array().unwrap()) {
+            assert_eq!(case["name"], baseline["name"]);
+            assert_eq!(case["in"], baseline["in"]);
+        }
+        check_token_cases(
+            report,
+            TransformersPrf::TorchCudaPhilox { thread_capacity },
+            10,
+        );
+    }
 }
 
 fn check_token_cases(data: Value, prf: TransformersPrf, count: usize) {

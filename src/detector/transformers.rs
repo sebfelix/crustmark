@@ -58,9 +58,8 @@ pub(super) struct TransformersDetector {
 }
 
 impl TransformersDetector {
-    /// Checks profile compatibility and validates the algorithm settings
-    /// before building any key-specific state.
-    /// The enclosing detector handles the decision threshold.
+    /// Checks compatibility, algorithm settings and the decision threshold
+    /// before building the SelfHash permutation table.
     pub(super) fn from_profile(profile: &TransformersProfile) -> Result<Self, BuildError> {
         profile.resolve()?;
         let TransformersAlgorithm::RedGreen {
@@ -81,6 +80,8 @@ impl TransformersDetector {
         if let TransformersPrf::TorchCudaPhilox { thread_capacity } = prf {
             ConfigParameter::ThreadCapacity.validate_positive(*thread_capacity as usize)?;
         }
+
+        ConfigParameter::Threshold.validate_open_probability(profile.threshold)?;
 
         let greenlist_size = ((*vocab_size as f64) * greenlist_ratio) as u32;
         Ok(Self {
@@ -202,6 +203,38 @@ mod tests {
                 bos_token_id: Some(7),
             },
             threshold: 0.01,
+        }
+    }
+
+    #[test]
+    fn selfhash_checks_algorithm_settings_before_threshold() {
+        for prf in [
+            TransformersPrf::TorchCpuMt19937,
+            TransformersPrf::TorchCudaPhilox {
+                thread_capacity: 30_720,
+            },
+        ] {
+            for (ratio, parameter) in [
+                (1.0, ConfigParameter::GreenlistRatio),
+                (0.25, ConfigParameter::Threshold),
+            ] {
+                let mut settings = profile(128, ratio, 1);
+                settings.threshold = 0.0;
+                let TransformersAlgorithm::RedGreen {
+                    prf: device,
+                    seeding_scheme,
+                    ..
+                } = &mut settings.algorithm;
+                *device = prf;
+                *seeding_scheme = TransformersSeedingScheme::SelfHash;
+                assert_eq!(
+                    TransformersDetector::from_profile(&settings).err(),
+                    Some(BuildError::Config(ConfigError::InvalidOpenProbability {
+                        parameter
+                    })),
+                    "{prf:?}, ratio={ratio}"
+                );
+            }
         }
     }
 

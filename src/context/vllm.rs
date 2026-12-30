@@ -1,5 +1,8 @@
 use crate::{ConfigError, ConfigParameter};
 
+// Bound the initial padding and the work per scored token in both vLLM schemes.
+const MAX_CONTEXT_WIDTH: usize = 256;
+
 pub(crate) struct VllmContextPolicy {
     pub(crate) context_width: usize,
     pub(crate) deduplicate_contexts: bool,
@@ -7,7 +10,7 @@ pub(crate) struct VllmContextPolicy {
 
 impl VllmContextPolicy {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
-        ConfigParameter::ContextWidth.validate_positive(self.context_width)
+        ConfigParameter::ContextWidth.validate_range(self.context_width, 1, MAX_CONTEXT_WIDTH)
     }
 
     pub(crate) fn prepare_inputs(&self, token_ids: &[u32]) -> Vec<i64> {
@@ -95,16 +98,14 @@ mod tests {
     }
 
     #[test]
-    fn vllm_context_policy_requires_valid_bounds() {
-        let vllm = VllmContextPolicy {
-            context_width: 0,
+    fn maximum_width_pads_the_first_token_with_a_full_context() {
+        let policy = VllmContextPolicy {
+            context_width: MAX_CONTEXT_WIDTH,
             deduplicate_contexts: true,
         };
-        assert_eq!(
-            vllm.validate(),
-            Err(ConfigError::Zero {
-                parameter: ConfigParameter::ContextWidth
-            })
-        );
+        let tokens = policy.prepare_inputs(&[7]);
+        let mut windows = policy.windows(&tokens);
+        assert_eq!(windows.next(), Some((0, &[-1; MAX_CONTEXT_WIDTH][..], 7)));
+        assert_eq!(windows.next(), None);
     }
 }
