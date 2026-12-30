@@ -1,4 +1,4 @@
-use super::{ResolveError, Version, VersionParseError};
+use super::{Engine, ResolveError, Version, VersionParseError};
 use std::{fmt, ops::Range, str::FromStr};
 
 const SUPPORTED_RELEASES: Range<Version> = Version::new(0, 30, 0)..Version::new(0, 37, 0);
@@ -204,9 +204,16 @@ pub struct VllmProfile {
 
 impl VllmProfile {
     /// Select the vLLM scheme for this release, algorithm, and PRF.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolveError::UnsupportedRelease`] for unsupported versions.
     pub(crate) fn resolve(&self) -> Result<VllmSchemeId, ResolveError> {
         if !self.release.version.in_stable_range(SUPPORTED_RELEASES) {
-            return Err(ResolveError::UnsupportedProfile);
+            return Err(ResolveError::UnsupportedRelease {
+                engine: Engine::Vllm,
+                version: self.release.version,
+            });
         }
 
         match &self.algorithm {

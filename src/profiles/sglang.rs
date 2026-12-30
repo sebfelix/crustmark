@@ -1,4 +1,4 @@
-use super::{ResolveError, Version, VersionParseError};
+use super::{Engine, ResolveError, Version, VersionParseError};
 use std::{fmt, ops::Range, str::FromStr};
 
 const RELEASES_0_5: Range<Version> = Version::new(0, 5, 22)..Version::new(0, 6, 0);
@@ -219,10 +219,19 @@ pub struct SglangProfile {
 
 impl SglangProfile {
     /// Select the SGLang scheme for this release, algorithm, and PRF.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolveError::UnsupportedRelease`] for unsupported versions.
+    /// Returns [`ResolveError::UnsupportedAlgorithm`] for SynthID on an earlier
+    /// supported release that only provides Gumbel detection.
     pub(crate) fn resolve(&self) -> Result<SglangSchemeId, ResolveError> {
         let version = self.release.version;
         if !version.in_stable_range(RELEASES_0_5) && !version.in_stable_range(RELEASES_1_0) {
-            return Err(ResolveError::UnsupportedProfile);
+            return Err(ResolveError::UnsupportedRelease {
+                engine: Engine::Sglang,
+                version,
+            });
         }
         match &self.algorithm {
             SglangAlgorithm::Gumbel {
@@ -235,7 +244,11 @@ impl SglangProfile {
             } => Ok(SglangSchemeId::DualKeyGumbelMurmurHash3V1),
             SglangAlgorithm::SynthId { .. } => {
                 if !version.in_stable_range(SYNTH_ID_RELEASES) {
-                    return Err(ResolveError::UnsupportedProfile);
+                    return Err(ResolveError::UnsupportedAlgorithm {
+                        engine: Engine::Sglang,
+                        version,
+                        algorithm: self.algorithm.to_string(),
+                    });
                 }
                 Ok(SglangSchemeId::SynthIdV1)
             }

@@ -2,11 +2,47 @@
 mod profiles;
 
 use crustmark::{
-    Profile, SchemeId, SglangRelease, SglangSchemeId, TensorRtLlmRelease, TensorRtLlmSchemeId,
-    TransformersRelease, Version, VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId,
-    resolve,
+    BuildError, Engine, Profile, ResolveError, SchemeId, SglangRelease, SglangSchemeId,
+    TensorRtLlmRelease, TensorRtLlmSchemeId, TransformersRelease, Version, VllmAlgorithm, VllmPrf,
+    VllmProfile, VllmRelease, VllmSchemeId, resolve,
 };
 use std::collections::{HashMap, HashSet};
+
+#[test]
+fn engines_display_their_upstream_names() {
+    for (engine, name) in [
+        (Engine::Vllm, "vLLM"),
+        (Engine::Sglang, "SGLang"),
+        (Engine::TensorRtLlm, "TensorRT-LLM"),
+        (Engine::Transformers, "Transformers"),
+    ] {
+        assert_eq!(engine.to_string(), name);
+    }
+}
+
+#[test]
+fn build_errors_preserve_resolution_messages() {
+    for (error, message) in [
+        (
+            ResolveError::UnsupportedRelease {
+                engine: Engine::Vllm,
+                version: Version::rc(0, 37, 0, 1),
+            },
+            "Unsupported vLLM release 0.37.0rc1.",
+        ),
+        (
+            ResolveError::UnsupportedAlgorithm {
+                engine: Engine::Sglang,
+                version: Version::new(1, 0, 0),
+                algorithm: "synthid".into(),
+            },
+            "Algorithm 'synthid' is not supported by SGLang 1.0.0.",
+        ),
+    ] {
+        assert_eq!(error.to_string(), message);
+        assert_eq!(BuildError::from(error).to_string(), message);
+    }
+}
 
 #[test]
 fn parsed_releases_find_their_constants_in_hash_sets() {

@@ -1,4 +1,4 @@
-use super::{ResolveError, Version, VersionParseError};
+use super::{Engine, ResolveError, Version, VersionParseError};
 use std::{fmt, ops::Range, str::FromStr};
 
 const SUPPORTED_RELEASES: Range<Version> = Version::new(5, 23, 0)..Version::new(5, 28, 0);
@@ -292,11 +292,14 @@ impl TransformersProfile {
     ///
     /// # Errors
     ///
-    /// Returns [`ResolveError::UnsupportedProfile`] for release candidates and
+    /// Returns [`ResolveError::UnsupportedRelease`] for release candidates and
     /// versions outside the stable range `5.23.0..5.28.0` (exclusive end).
     pub(crate) fn resolve(&self) -> Result<TransformersSchemeId, ResolveError> {
         if !self.release.version.in_stable_range(SUPPORTED_RELEASES) {
-            return Err(ResolveError::UnsupportedProfile);
+            return Err(ResolveError::UnsupportedRelease {
+                engine: Engine::Transformers,
+                version: self.release.version,
+            });
         }
 
         let TransformersAlgorithm::RedGreen {

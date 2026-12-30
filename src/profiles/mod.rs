@@ -16,6 +16,24 @@ pub use transformers::{
 pub use version::{Version, VersionParseError};
 pub use vllm::{VllmAlgorithm, VllmPrf, VllmProfile, VllmRelease, VllmSchemeId};
 
+/// Inference engine whose watermarking rules a profile follows.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::Display)]
+pub enum Engine {
+    /// vLLM.
+    #[strum(serialize = "vLLM")]
+    Vllm,
+    /// SGLang.
+    #[strum(serialize = "SGLang")]
+    Sglang,
+    /// NVIDIA TensorRT-LLM.
+    #[strum(serialize = "TensorRT-LLM")]
+    TensorRtLlm,
+    /// Hugging Face Transformers.
+    #[strum(serialize = "Transformers")]
+    Transformers,
+}
+
 /// Algorithm semantics shared by compatible provider releases.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -72,12 +90,38 @@ pub enum ResolveError {
     /// The provider, release, algorithm, and PRF combination is unsupported.
     #[error("Could not resolve a valid profile.")]
     UnsupportedProfile,
+    /// The given version of the engine is not supported.
+    #[error("Unsupported {engine} release {version}.")]
+    UnsupportedRelease {
+        /// Engine selected by the profile.
+        engine: Engine,
+        /// Requested release, including any release candidate number.
+        version: Version,
+    },
+    /// The given algorithm is not supported by the engine version.
+    #[error("Algorithm '{algorithm}' is not supported by {engine} {version}.")]
+    UnsupportedAlgorithm {
+        /// Engine selected by the profile.
+        engine: Engine,
+        /// Supported release that lacks the requested algorithm.
+        version: Version,
+        /// Upstream algorithm name without configuration values or keys.
+        algorithm: String,
+    },
 }
 
 /// Map a deployment profile to the detector semantics implemented by Crustmark.
 ///
 /// This checks the provider, release, algorithm, and PRF. Configuration values
 /// such as the threshold are validated when building a detector.
+///
+/// # Errors
+///
+/// An unsupported engine version returns [`ResolveError::UnsupportedRelease`]
+/// before the algorithm is checked. A supported release that lacks the requested
+/// algorithm returns [`ResolveError::UnsupportedAlgorithm`]. For example, SGLang
+/// 1.0.0 supports Gumbel, while SynthID requires SGLang 1.0.1 or later within
+/// the supported range.
 pub fn resolve(profile: &Profile) -> Result<SchemeId, ResolveError> {
     match profile {
         Profile::Vllm(profile) => profile.resolve().map(SchemeId::Vllm),
@@ -151,14 +195,8 @@ mod tests {
             skip_first_ngram_calls: false,
         };
         assert_eq!(algorithm.to_string(), "synthid");
-        for (version, supported) in [
-            ("0.5.22", false),
-            ("0.5.23", false),
-            ("1.0.0", false),
-            ("1.0.1", true),
-            ("1.0.2", true),
-            ("1.0.2rc1", false),
-            ("1.1.0", false),
+        for version in [
+            "0.5.21", "0.5.22", "0.5.23", "1.0.0", "1.0.1", "1.0.2", "1.0.2rc1", "1.1.0",
         ] {
             let release = SglangRelease::parse(version).unwrap();
             let profile = Profile::Sglang(SglangProfile {
@@ -166,20 +204,34 @@ mod tests {
                 algorithm: algorithm.clone(),
                 threshold: 0.01,
             });
-            let expected = if supported {
-                Ok(SchemeId::Sglang(SglangSchemeId::SynthIdV1))
-            } else {
-                Err(ResolveError::UnsupportedProfile)
+            let expected = match version {
+                "1.0.1" | "1.0.2" => Ok(SchemeId::Sglang(SglangSchemeId::SynthIdV1)),
+                "0.5.22" | "0.5.23" | "1.0.0" => Err(ResolveError::UnsupportedAlgorithm {
+                    engine: Engine::Sglang,
+                    version: release.version,
+                    algorithm: "synthid".into(),
+                }),
+                // Release compatibility takes precedence even for pre-SynthID versions.
+                _ => Err(ResolveError::UnsupportedRelease {
+                    engine: Engine::Sglang,
+                    version: release.version,
+                }),
             };
             assert_eq!(resolve(&profile), expected, "SGLang {release}");
+            assert_eq!(
+                WatermarkDetector::from_profile(&profile).err(),
+                expected.err().map(BuildError::Resolve),
+                "SGLang {release}"
+            );
         }
     }
 
     #[test]
     fn sglang_rejects_gaps_and_candidates() {
         for version in ["0.5.21", "0.5.24rc1", "0.6.0", "0.9.9", "1.0.1rc1", "1.1.0"] {
+            let release = SglangRelease::parse(version).unwrap();
             let profile = Profile::Sglang(SglangProfile {
-                release: SglangRelease::parse(version).unwrap(),
+                release,
                 algorithm: SglangAlgorithm::Gumbel {
                     prf: SglangPrf::MurmurHash3,
                     key: 42,
@@ -188,14 +240,14 @@ mod tests {
                 },
                 threshold: 0.01,
             });
-            assert_eq!(
-                resolve(&profile),
-                Err(ResolveError::UnsupportedProfile),
-                "{version}"
-            );
+            let expected = ResolveError::UnsupportedRelease {
+                engine: Engine::Sglang,
+                version: release.version,
+            };
+            assert_eq!(resolve(&profile).unwrap_err(), expected, "{version}");
             assert_eq!(
                 WatermarkDetector::from_profile(&profile).err(),
-                Some(BuildError::Resolve(ResolveError::UnsupportedProfile)),
+                Some(BuildError::Resolve(expected)),
                 "{version}"
             );
         }
@@ -231,14 +283,14 @@ mod tests {
                 );
                 WatermarkDetector::from_profile(&profile).unwrap();
             } else {
-                assert_eq!(
-                    resolve(&profile),
-                    Err(ResolveError::UnsupportedProfile),
-                    "{version}"
-                );
+                let expected = ResolveError::UnsupportedRelease {
+                    engine: Engine::Vllm,
+                    version: release.version,
+                };
+                assert_eq!(resolve(&profile).unwrap_err(), expected, "{version}");
                 assert_eq!(
                     WatermarkDetector::from_profile(&profile).err(),
-                    Some(BuildError::Resolve(ResolveError::UnsupportedProfile)),
+                    Some(BuildError::Resolve(expected)),
                     "{version}"
                 );
             }
