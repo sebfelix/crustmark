@@ -46,6 +46,9 @@ Remove the extension and its registrations in `alef.toml` once the generator sup
 
 ## Regenerate after changing the Rust API
 
+When upgrading Alef, update `workspace.alef_version` in [alef.toml](alef.toml) and `ALEF_SHA256` in the [bindings workflow](../.github/workflows/bindings.yml).
+Use the SHA-256 digest of the Linux x86-64 GNU release archive.
+
 Install [Alef 1.5.0](https://github.com/xberg-io/alef/releases/tag/v1.5.0) on PATH.
 Run the entire sequence from `bindings/` to keep scaffolding inside this Cargo workspace.
 Include Alef metadata and the workspace lockfile in reviews.
