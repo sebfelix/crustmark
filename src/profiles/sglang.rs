@@ -92,6 +92,7 @@ pub enum SglangAlgorithm {
         /// Pseudorandom function used during generation.
         prf: SglangPrf,
         /// Watermark key used during generation.
+        #[cfg_attr(alef, alef(sensitive))]
         key: u64,
         /// Number of preceding tokens used as context, in `1..=64`. SGLang defaults to 4.
         context_window: usize,
@@ -105,8 +106,10 @@ pub enum SglangAlgorithm {
         /// Pseudorandom function used during generation.
         prf: SglangPrf,
         /// Key A, selected with probability `mixing_probability`.
+        #[cfg_attr(alef, alef(sensitive))]
         key_a: u64,
         /// Key B, selected with probability `1 - mixing_probability`.
+        #[cfg_attr(alef, alef(sensitive))]
         key_b: u64,
         /// Probability of selecting key A, strictly between zero and one.
         mixing_probability: f64,
@@ -120,6 +123,7 @@ pub enum SglangAlgorithm {
     /// SynthID tournament watermarking, configured as `synthid` in SGLang.
     SynthId {
         /// Between 1 and 64 distinct layer keys, in generation order.
+        #[cfg_attr(alef, alef(sensitive))]
         keys: Vec<i64>,
         /// Number of tokens in each n-gram, including the scored token, in `2..=17`.
         /// SGLang defaults to 5.

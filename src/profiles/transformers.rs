@@ -189,6 +189,7 @@ pub enum TransformersAlgorithm {
         /// Rule for selecting the tokens that determine each seed.
         seeding_scheme: TransformersSeedingScheme,
         /// Watermark key used during generation. Debug output redacts this value.
+        #[cfg_attr(alef, alef(sensitive))]
         hashing_key: u64,
         /// Size of the vocabulary permuted during generation (model `vocab_size`).
         vocab_size: usize,

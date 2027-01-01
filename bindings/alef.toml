@@ -1,0 +1,59 @@
+[workspace]
+languages = ["python"]
+alef_version = "1.5.0"
+
+[[crates]]
+name = "crustmark"
+sources = [
+    "../src/lib.rs",
+    "../src/config.rs",
+    "../src/statistics.rs",
+    "../src/detector.rs",
+    "../src/profiles/mod.rs",
+    "../src/profiles/version.rs",
+    "../src/profiles/transformers.rs",
+    "../src/profiles/vllm.rs",
+    "../src/profiles/sglang.rs",
+    "../src/profiles/tensorrt_llm.rs",
+]
+version_from = "../Cargo.toml"
+
+[crates.scaffold]
+license = "MPL-2.0"
+description = "Token watermark detection for vLLM, SGLang, TensorRT-LLM and Transformers."
+repository = "https://github.com/sebfelix/crustmark"
+
+[crates.exclude]
+types = ["TextDetector", "TextBuildError", "TokenizerSpec"]
+
+[crates.python]
+pip_name = "crustmark"
+module_name = "_crustmark"
+readme = "README.md"
+send_sync_types = ["WatermarkDetector"]
+release_gil = true
+
+# Apply the override on every target to keep tokenizers and hub out of wheels.
+[[crates.python.target_dep_overrides]]
+cfg = "all()"
+default_features = false
+
+[crates.python.stubs]
+output = "packages/python/crustmark"
+
+[workspace.ownership]
+user_owned = [
+    ".gitattributes",
+    ".gitignore",
+    "rust-toolchain.toml",
+    "rustfmt.toml",
+    "crates/crustmark-py/src/transformers_cpu.rs",
+    "packages/python/README.md",
+]
+
+# Alef 1.5 omits unit variants on enums that also have payload variants.
+[crates.custom_modules]
+python = ["transformers_cpu"]
+
+[crates.custom_registrations.python]
+init_calls = ["transformers_cpu::register(m.py())?;"]
